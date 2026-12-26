@@ -9,12 +9,13 @@ import { openDb, releaseDbHandles } from "./snapshot"
 vi.setConfig({ testTimeout: 30_000 })
 
 const db = vi.hoisted(() => ({
-  mailUpsert: vi.fn(), llmUpsert: vi.fn(), pushUpsert: vi.fn(), paperlessUpsert: vi.fn(), userFind: vi.fn(), userUpdate: vi.fn(), browserDelete: vi.fn(), deleteMany: vi.fn(), runFind: vi.fn(), runCreate: vi.fn(),
+  mailUpsert: vi.fn(), llmUpsert: vi.fn(), pushUpsert: vi.fn(), paperlessUpsert: vi.fn(), userFind: vi.fn(), userUpdate: vi.fn(), browserDelete: vi.fn(), twoFactorUpdate: vi.fn(), ticketDelete: vi.fn(), emailCodeDelete: vi.fn(), deleteMany: vi.fn(), runFind: vi.fn(), runCreate: vi.fn(),
 }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     mailSettings: { upsert: db.mailUpsert }, llmSettings: { upsert: db.llmUpsert }, notificationSettings: { upsert: db.pushUpsert }, paperlessSettings: { upsert: db.paperlessUpsert },
     user: { findMany: db.userFind, update: db.userUpdate }, userBrowser: { deleteMany: db.browserDelete },
+    twoFactor: { updateMany: db.twoFactorUpdate }, signInTicket: { deleteMany: db.ticketDelete }, emailCode: { deleteMany: db.emailCodeDelete },
     backupRun: { deleteMany: db.deleteMany, findFirst: db.runFind, create: db.runCreate },
   },
 }))
@@ -51,7 +52,7 @@ describe("finalizeRestore", () => {
     dir = path.join(root, "restore")
     await mkdir(dir, { recursive: true })
     await writeFile(path.join(dir, "result.json"), JSON.stringify(result))
-    await writeFile(path.join(dir, "secrets.enc.json"), JSON.stringify({ mailPasswordEnc: "enc-mail", llmApiKeyEnc: "enc-llm", pushUrlEnc: "enc-url", pushTokenEnc: "enc-tok", paperlessTokenEnc: "enc-pl" }))
+    await writeFile(path.join(dir, "secrets.enc.json"), JSON.stringify({ mailPasswordEnc: "enc-mail", llmApiKeyEnc: "enc-llm", pushUrlEnc: "enc-url", pushTokenEnc: "enc-tok", paperlessTokenEnc: "enc-pl", totpSecretsEnc: { u1: "enc-totp" } }))
     db.runFind.mockResolvedValue(null)
     db.userFind.mockResolvedValue([{ id: "u1", sessionVersion: 5 }, { id: "u2", sessionVersion: 0 }])
   })
@@ -79,6 +80,9 @@ describe("finalizeRestore", () => {
     expect(existsSync(path.join(dir, "secrets.enc.json"))).toBe(false)
     expect(db.userUpdate).toHaveBeenCalledTimes(2)
     expect(db.browserDelete).toHaveBeenCalledWith()
+    expect(db.twoFactorUpdate).toHaveBeenCalledExactlyOnceWith({ where: { userId: "u1", totpSecretEnc: { not: null } }, data: { totpSecretEnc: "enc-totp" } })
+    expect(db.ticketDelete).toHaveBeenCalledWith()
+    expect(db.emailCodeDelete).toHaveBeenCalledWith()
     expect(db.runCreate).toHaveBeenCalledTimes(1)
     expect(alert.raise).toHaveBeenCalledWith(`restore:${result.appliedAt}`, expect.stringContaining("Restored from the backup"), expect.any(String))
     expect(JSON.parse(await readFile(path.join(dir, "result.json"), "utf8")).finalized).toBe(true)

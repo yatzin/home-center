@@ -1,6 +1,8 @@
-export type StoredSecrets = Record<"mail" | "llm" | "pushUrl" | "pushToken" | "paperless" | "backup", string | null>
+export type StoredSecrets = Record<"mail" | "llm" | "pushUrl" | "pushToken" | "paperless" | "backup", string | null> & { apps: string[] }
 
-const LABELS: [keyof StoredSecrets, string][] = [
+export const AUTHENTICATOR_APPS = "Authenticator apps"
+
+const LABELS: [Exclude<keyof StoredSecrets, "apps">, string][] = [
   ["mail", "Mail password"],
   ["llm", "AI key"],
   ["pushUrl", "Push address"],
@@ -11,5 +13,6 @@ const LABELS: [keyof StoredSecrets, string][] = [
 
 /** Names the stored secrets that no longer decrypt, which almost always means AUTH_SECRET changed. */
 export function unreadableSecrets(stored: StoredSecrets, decrypt: (value: string) => string | null): string[] {
-  return LABELS.filter(([key]) => stored[key] && decrypt(stored[key]) === null).map(([, label]) => label)
+  const names = LABELS.filter(([key]) => stored[key] && decrypt(stored[key]) === null).map(([, label]) => label)
+  return stored.apps.some((v) => decrypt(v) === null) ? [...names, AUTHENTICATOR_APPS] : names
 }

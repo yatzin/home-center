@@ -14,7 +14,7 @@ export const restorePaths = (): RestorePaths => ({
   dbPath: dbPathFromUrl(process.env.DATABASE_URL), uploadDir: uploadDir(), restoreDir: restoreDir(), searchIndexPath: searchIndexFile(),
 })
 
-type CarriedSecrets = { mailPasswordEnc: string | null; llmApiKeyEnc: string | null; pushUrlEnc?: string | null; pushTokenEnc?: string | null; paperlessTokenEnc?: string | null }
+type CarriedSecrets = { mailPasswordEnc: string | null; llmApiKeyEnc: string | null; pushUrlEnc?: string | null; pushTokenEnc?: string | null; paperlessTokenEnc?: string | null; totpSecretsEnc?: Record<string, string> }
 
 /** Moves carried secrets (already encrypted under this server's key) into the settings rows, then deletes the file. Never logs them. */
 async function reWrapSecrets(dir: string): Promise<void> {
@@ -25,7 +25,7 @@ async function reWrapSecrets(dir: string): Promise<void> {
   try {
     secrets = JSON.parse(text) as CarriedSecrets
   } catch {
-    console.error("[restore] the carried secrets file is unreadable; discarding it. Re-enter the mail password, AI key, push URL and Paperless token in Settings.")
+    console.error("[restore] the carried secrets file is unreadable; discarding it. Re-enter the mail password, AI key, push URL and Paperless token in Settings, and set up authenticator apps again.")
   }
   // Upserts are repeatable and the file goes only after they succeed, so a crash in between just redoes them.
   if (secrets?.mailPasswordEnc) await prisma.mailSettings.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID, passwordEnc: secrets.mailPasswordEnc }, update: { passwordEnc: secrets.mailPasswordEnc } })
@@ -38,6 +38,9 @@ async function reWrapSecrets(dir: string): Promise<void> {
     await prisma.notificationSettings.upsert({ where: { id: "singleton" }, create: { id: "singleton", ...push }, update: push })
   }
   if (secrets?.paperlessTokenEnc) await prisma.paperlessSettings.upsert({ where: { id: "singleton" }, create: { id: "singleton", apiTokenEnc: secrets.paperlessTokenEnc }, update: { apiTokenEnc: secrets.paperlessTokenEnc } })
+  for (const [userId, totpSecretEnc] of Object.entries(secrets?.totpSecretsEnc ?? {})) {
+    await prisma.twoFactor.updateMany({ where: { userId, totpSecretEnc: { not: null } }, data: { totpSecretEnc } })
+  }
   await rm(file, { force: true })
 }
 
@@ -55,6 +58,9 @@ async function signEveryoneOut(dir: string, appliedAt: string, now: Date): Promi
   }
   // Cookies issued by the restored household's past self shouldn't count as known either.
   await prisma.userBrowser.deleteMany()
+  // Nor should a half-finished sign-in or an emailed code from back then.
+  await prisma.signInTicket.deleteMany()
+  await prisma.emailCode.deleteMany()
 }
 
 /**

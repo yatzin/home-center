@@ -72,7 +72,7 @@ Short walkthroughs recorded on the demo data. Click one to play it.
 | **Documents** | Attachments, Intake for receipts, Paperless-ngx import, printable reports |
 | **Records & export** | Scheduled backups with restore, a full offline export, and a zip of every file on any asset |
 | **Your layout** | A customizable dashboard, 12 themes, regional units and currency, install as an app on a phone |
-| **Security** | Local login, admin and standard users, sign-in throttling, encrypted secrets |
+| **Security** | Local login with optional two-factor, admin and standard users, sign-in throttling, encrypted secrets |
 
 ### Your dashboard, arranged your way
 
@@ -328,7 +328,7 @@ Only `AUTH_SECRET` is required. A value set in the app's Settings wins over the 
 | Variable | Default | What it does |
 |---|---|---|
 | `DATABASE_URL` | `file:/data/homecenter.db` in the compose file | Where the SQLite database lives. |
-| `AUTH_SECRET` | none, required | Signs sessions and encrypts stored secrets. Changing it logs everyone out and means re-entering the mail, AI, push and Paperless secrets (protected backups carry them). If you protect backups with a password, set that again too: those backups fail until you do. |
+| `AUTH_SECRET` | none, required | Signs sessions and encrypts stored secrets. Changing it logs everyone out and means re-entering the mail, AI, push and Paperless secrets and setting up authenticator apps again (protected backups carry them). If you use two-factor, have a recovery code ready first: app and email codes may not work until you restore a protected backup or set them up again. If you protect backups with a password, set that again too: those backups fail until you do. |
 | `AUTH_URL` | auto-detected | The address you browse to. |
 | `MAX_UPLOAD_BYTES` | `26214400` (25 MiB) | Largest single upload. |
 | `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `Admin` / `admin@localhost` / `changeme` | First-boot admin account only. |
@@ -557,13 +557,14 @@ Switching models re-processes your documents in the background.
 |---|---|---|
 | **Notifications** | Everyone, plus admin controls | Your email digest (off, as soon as possible, daily, weekly) and repeat preference. Admins pick who gets notifications, override the check interval (minimum 5 minutes), turn on debug logging and set up push (Discord, ntfy, Telegram, JSON). |
 | **Appearance** | Everyone, per device | Where the assistant button and Intake sit. Themes are in the top bar. |
+| **Sign-in** | Everyone, plus admin rules | Two-factor for your own account (authenticator app, email codes, recovery codes) and the computers that remember you. Admins choose who has to use two-factor and how long a computer is remembered. |
 | **Features** | Admin | Turn Health, Rooms, the Equipment tab, equipment in property costs and the **property filter** on or off. The property filter adds a header dropdown (per device) that scopes lists, cards, totals, reports, notifications, search and the assistant to one property. It is off by default. |
 | **Regional** | Admin | Currency (ISO 4217), distance unit, area unit, date format and 12 or 24-hour time. Applied to screens, reports, notifications, the assistant, receipt capture and search. |
 | **Mail server** | Admin | SMTP host, port, login, From address and digest hour, a **Public URL** (used in links and password-reset emails) and a **Send test email** button. |
 | **Assistant** | Admin | Turn it on or hide it, base URL, API key, model, temperature, token limit, system prompt, time limit, tool rounds, extra request JSON, and whether it may read documents and health documents. A test page checks the model. |
 | **Documents & search** | Admin | Indexing, OCR, search by meaning with a model picker, and the receipt parser (built-in or a local AI model). |
 | **Paperless-ngx** | Admin | Turn it on, server URL and API token, who can import, a daily or weekly check, and **Check now**. |
-| **Users** | Admin | Add and remove users, set admin or standard. |
+| **Users** | Admin | Add and remove users, set admin or standard, reset a password or two-factor. |
 | **Data & backups** | Admin | Back up now, schedule, keep count, folder, protection, verify, restore with dry run, offline export and the backup list. |
 
 ![Regional settings](docs/screenshots/28-settings-regional.png)
@@ -590,7 +591,7 @@ Settings → Data & backups. **Back up now** makes a verified backup; a daily or
 
 Each backup is one file holding the database and every uploaded file. Protection is optional: none, a **recovery key** (the server can't open its own backups), or a **password zip** (opens in 7-Zip, WinRAR or Keka). From the command line: `npm run backup` and `npm run backup:verify -- <file>`.
 
-Keep your `AUTH_SECRET`: an unprotected backup restored under a different one asks you to re-enter the mail password, AI key and push URL. Protected backups carry them.
+Keep your `AUTH_SECRET`: an unprotected backup restored under a different one asks you to re-enter the mail password, AI key and push URL, and authenticator codes stop working until they are set up again (recovery codes still work). Protected backups carry all of these. Restoring a backup from before you set up two-factor turns it off until you set it up again; the restore screen warns you first.
 
 **Restoring** is done in the app (Settings → Data), or from the command line when the app won't start: stop HomeCenter, then `npm run restore -- <file>` (`--dry-run` to only look). The command line swaps the data in right away. The next start upgrades the database if the backup is older and finishes the restore (everyone is signed out, carried secrets are put back); in Docker that start is the container restarting. `npm start` outside Docker does not run `prisma migrate deploy`, so run `npx prisma migrate deploy` before starting if the backup came from an older version. A restore made in the app waits for a restart; `npm run restore -- --cancel` (or **Cancel staged restore** in Settings → Data) takes it back. In Docker, `docker compose run --rm --no-deps --user nextjs --entrypoint npm homecenter run restore -- /data/backups/<file> --yes` runs it in a fresh container.
 
@@ -605,6 +606,24 @@ Images are built for amd64 and arm64, so it runs on Synology, Unraid and other D
 ### Can everyone in the house have their own login?
 
 Yes. An admin adds users under Settings → Users as admin or standard. Everyone sees the same household records. Admins also manage users, features, regional settings, mail, the assistant, Paperless-ngx and backups, and each person chooses their own email reminders.
+
+### Can I use two-factor sign-in?
+
+Yes, and it's off until you turn it on. Each person sets up their own under **Settings → Sign-in**:
+
+- **Authenticator app:** a code from an app on your phone. It needs no internet or mail server.
+- **Email codes:** a code sent to your account's address, once the mail server is set up. This is the weaker choice: anyone who can read your email can get the code, and can reset your password too. If you turn on both, either one works.
+- **Recovery codes:** ten codes shown once when you turn on your first method. Each works once, for when you've lost your phone or can't get email. Save them somewhere other than your phone.
+
+Tick **Remember this computer** when signing in and that browser asks only for your password from then on, for 90 days since you last used it. Admins can change that to 30 days, forever or a number of their own. Changing your password, or choosing **Remove** in Settings, makes it ask again.
+
+Admins can also require two-factor for admins or for everyone. Anyone without it is asked to set it up before they can do anything else.
+
+**Locked out?** An admin can reset another person's two-factor under Settings → Users. If the only admin is locked out, run this on the server, then sign in with just the password:
+
+```bash
+docker compose exec --user nextjs homecenter npm run two-factor:reset -- you@example.com
+```
 
 ### How is health data protected?
 

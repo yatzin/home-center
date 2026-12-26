@@ -23,11 +23,12 @@ const LABELS: Record<string, string> = {
   Provider: "Providers", InboxItem: "Intake items",
 }
 const SECRETS: Record<string, string> = {
-  carried: "The mail password, AI key and push URL come with this backup.",
-  "same-secret": "The mail password, AI key and push URL will work (same AUTH_SECRET).",
-  "re-enter": "You'll need to re-enter the mail password, AI key and push URL afterwards.",
+  carried: "The mail password, AI key, push URL and authenticator setups come with this backup.",
+  "same-secret": "The mail password, AI key, push URL and authenticator setups will work (same AUTH_SECRET).",
+  "re-enter": "You'll need to re-enter the mail password, AI key and push URL afterwards. Authenticator codes will stop working too: sign in with a recovery code, then set the app up again.",
   none: "",
 }
+const LOSES_TWO_FACTOR = "This backup doesn't have two-factor for everyone who uses it now. After restoring, those people sign in with just a password until they set it up again."
 const MANUAL_RESTART = "Restart HomeCenter yourself to finish the restore: stop it and start it again, or restart the container."
 
 export function RestorePanel({ data, source, setSource, onChanged }: {
@@ -270,6 +271,7 @@ function RestoreDialog({ source, onClose, onStaged, restart }: {
               </tbody>
             </table>
             {SECRETS[report.secrets] && <p className="text-xs">{SECRETS[report.secrets]}</p>}
+            {report.losesTwoFactor && <p className="rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-xs">{LOSES_TWO_FACTOR}</p>}
             {report.warnings.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-400">{report.warnings.length} file(s) were already missing when this backup was made.</p>}
             <p className="rounded-md border border-destructive/40 p-2 text-xs">
               Everything now in HomeCenter is replaced. Everyone is signed out, and sign-ins become the accounts in this backup.

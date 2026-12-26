@@ -2,10 +2,11 @@ import { isDefaultPassword } from "./install/default-password"
 
 export const MIN_PASSWORD_LENGTH = 6
 
-export type PasswordChangeError = "wrong-current" | "short" | "default" | "mismatch"
+export type PasswordChangeError = "wrong-current" | "paused" | "short" | "default" | "mismatch"
 
 export const PASSWORD_ERROR_TEXT: Record<PasswordChangeError, string> = {
   "wrong-current": "Your current password is not correct.",
+  paused: "Too many wrong tries. Wait 15 minutes, then try again.",
   short: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
   default: "Choose a password other than the default one.",
   mismatch: "Passwords do not match.",
@@ -14,6 +15,7 @@ export const PASSWORD_ERROR_TEXT: Record<PasswordChangeError, string> = {
 /** Which field of the change-password form an error belongs to. */
 export const PASSWORD_ERROR_FIELD: Record<PasswordChangeError, "current" | "next" | "confirm"> = {
   "wrong-current": "current",
+  paused: "current",
   short: "next",
   default: "next",
   mismatch: "confirm",
@@ -26,11 +28,12 @@ export const PASSWORD_ERROR_FIELD: Record<PasswordChangeError, "current" | "next
  */
 export async function checkPasswordChange(
   input: { current: string; next: string; confirm: string },
-  account: { mustResetPassword: boolean; passwordHash: string },
-  compare: (password: string, hash: string) => Promise<boolean>
+  account: { mustResetPassword: boolean },
+  confirmCurrent: (password: string) => Promise<"ok" | "wrong" | "paused">
 ): Promise<PasswordChangeError | null> {
-  if (!account.mustResetPassword && !(input.current && (await compare(input.current, account.passwordHash)))) {
-    return "wrong-current"
+  if (!account.mustResetPassword) {
+    const result = input.current ? await confirmCurrent(input.current) : "wrong"
+    if (result !== "ok") return result === "paused" ? "paused" : "wrong-current"
   }
   if (input.next.length < MIN_PASSWORD_LENGTH) return "short"
   if (isDefaultPassword(input.next)) return "default"

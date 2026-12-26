@@ -68,6 +68,7 @@ COPY --from=builder /app/lib/backup ./lib/backup
 COPY --from=builder /app/lib/attachment-location.ts ./lib/attachment-location.ts
 # Install checks: the seed and the boot-time secret check.
 COPY --from=builder /app/lib/install ./lib/install
+COPY --from=builder /app/lib/two-factor/reset.ts ./lib/two-factor/reset.ts
 COPY --from=builder /app/lib/secret-box.ts ./lib/secret-box.ts
 COPY --from=builder /app/lib/maintenance-schedule.ts ./lib/maintenance-schedule.ts
 COPY --from=builder /app/lib/equipment-value.ts ./lib/equipment-value.ts

@@ -15,9 +15,9 @@ export function refreshClaims<T extends SessionClaims>(token: T, account: Accoun
 }
 
 /**
- * A signed-in account that still owes a forced step (choosing a new password)
+ * A signed-in account that still owes a forced step (choosing a new password, or setting up two-factor)
  * counts as not signed in everywhere except on the page that completes the step.
  */
-export function withoutPendingSteps<S extends { user: { mustResetPassword: boolean } }>(session: S | null): S | null {
-  return session && !session.user.mustResetPassword ? session : null
+export function withoutPendingSteps<S extends { user: { mustResetPassword: boolean; mustSetUpTwoFactor: boolean } }>(session: S | null): S | null {
+  return session && !session.user.mustResetPassword && !session.user.mustSetUpTwoFactor ? session : null
 }

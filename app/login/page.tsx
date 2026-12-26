@@ -1,5 +1,6 @@
 import { signIn } from "@/auth"
 import { AuthError, CredentialsSignin } from "next-auth"
+import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -10,6 +11,9 @@ import { BrandIcon } from "@/components/brand-icon"
 import Link from "next/link"
 import { loadMailConfig } from "@/lib/notifications/mail-config"
 import { isMailConfigured } from "@/lib/notifications/mailer"
+import { TICKET_COOKIE } from "@/lib/known-browser"
+import { sendSignInCode } from "@/lib/two-factor/challenge"
+import { challengeDeps, loadTicketView } from "@/lib/two-factor/challenge-server"
 
 async function login(formData: FormData) {
   "use server"
@@ -22,6 +26,13 @@ async function login(formData: FormData) {
   } catch (error) {
     if (error instanceof CredentialsSignin && error.code === "rate_limited") {
       redirect("/login?error=locked")
+    }
+    if (error instanceof CredentialsSignin && error.code === "two_factor") {
+      // Emailed right away when that's the only method. Done here, not on the page, so a reload doesn't send another.
+      const ticket = (await cookies()).get(TICKET_COOKIE)?.value ?? null
+      const view = await loadTicketView(ticket)
+      const sent = view?.email && !view.app ? await sendSignInCode(ticket, challengeDeps()) : null
+      redirect(sent && sent !== "sent" ? `/login/code?error=email_${sent}` : "/login/code")
     }
     if (error instanceof AuthError) {
       redirect("/login?error=1")
@@ -60,6 +71,8 @@ export default async function LoginPage({
               <CardDescription className="text-destructive">
                 {error === "locked"
                   ? "Too many failed attempts. Wait 15 minutes, then try again."
+                  : error === "code_expired"
+                  ? "That took too long or had too many wrong tries. Sign in again."
                   : "Invalid email or password."}
               </CardDescription>
             )}

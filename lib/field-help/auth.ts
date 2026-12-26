@@ -10,6 +10,16 @@ export const AUTH_HELP: FieldHelpMap = {
     what: "The password for your account on this HomeCenter server.",
     use: "After too many wrong tries, sign-in pauses for 15 minutes.",
   },
+  "auth.sign-in-code": {
+    title: "Sign-in code",
+    what: "A 6-digit code from your authenticator app or an email. It shows that it's you, not just someone who knows your password.",
+    use: "Tick \"Remember this computer\" to skip the code here next time. Leave it off on a shared or borrowed computer.",
+  },
+  "auth.recovery-code": {
+    title: "Recovery code",
+    what: "One of the ten codes you saved when you turned on two-factor. Use one when you don't have your phone or can't get email.",
+    use: "Each code works once. You can make a new set under Settings → Sign-in.",
+  },
   "auth.reset-email": {
     title: "Email",
     what: "The email address you sign in with.",

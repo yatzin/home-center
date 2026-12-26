@@ -1,6 +1,16 @@
 import type { FieldHelpMap } from "./types"
 
 export const SETTINGS_HELP: FieldHelpMap = {
+  "signin.require": {
+    title: "Require two-factor for",
+    what: "Who has to enter a code as well as their password. Anyone covered who hasn't set it up is asked to before they can do anything else.",
+    use: "Set it up on your own account first. If someone gets stuck, reset their two-factor under Settings → Users.",
+  },
+  "signin.remember": {
+    title: "Remember a computer for",
+    what: "How long \"Remember this computer\" skips the code. The password is always asked for.",
+    use: "A shorter time also applies to computers already remembered.",
+  },
   // Settings → Categories
   "categories.spending": {
     title: "Spending categories",

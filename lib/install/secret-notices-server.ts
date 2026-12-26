@@ -7,12 +7,13 @@ const where = { id: "singleton" }
 
 /** What admins need to be told about AUTH_SECRET. Carries names only, never a value. */
 export async function loadSecretNotices(): Promise<{ publicSecret: boolean; unreadable: string[] }> {
-  const [mail, llm, push, paperless, backup] = await Promise.all([
+  const [mail, llm, push, paperless, backup, apps] = await Promise.all([
     prisma.mailSettings.findUnique({ where, select: { passwordEnc: true } }),
     prisma.llmSettings.findUnique({ where, select: { apiKeyEnc: true } }),
     prisma.notificationSettings.findUnique({ where, select: { pushUrlEnc: true, pushTokenEnc: true } }),
     prisma.paperlessSettings.findUnique({ where, select: { apiTokenEnc: true } }),
     prisma.backupSettings.findUnique({ where, select: { protection: true, passphraseEnc: true } }),
+    prisma.twoFactor.findMany({ where: { totpSecretEnc: { not: null } }, select: { totpSecretEnc: true } }),
   ])
   return {
     publicSecret: secretState(process.env.AUTH_SECRET) === "public",
@@ -25,6 +26,7 @@ export async function loadSecretNotices(): Promise<{ publicSecret: boolean; unre
         paperless: paperless?.apiTokenEnc ?? null,
         // Only matters while backups are protected by it.
         backup: backup?.protection === "PASSWORD" ? backup.passphraseEnc : null,
+        apps: apps.map((a) => a.totpSecretEnc!),
       },
       decrypt,
     ),

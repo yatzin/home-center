@@ -13,15 +13,22 @@ export const newBrowserToken = () => randomBytes(32).toString("base64url")
 /** Only this is stored, so a copy of the database can't be used to pose as a known browser. */
 export const hashBrowserToken = (token: string) => createHash("sha256").update(token).digest("hex")
 
-export function readBrowserToken(cookieHeader: string | null): string | null {
+export const readBrowserToken = (cookieHeader: string | null) => readToken(cookieHeader, BROWSER_COOKIE)
+
+function readToken(cookieHeader: string | null, name: string): string | null {
   for (const part of cookieHeader?.split(";") ?? []) {
     const eq = part.indexOf("=")
-    if (eq < 0 || part.slice(0, eq).trim() !== BROWSER_COOKIE) continue
+    if (eq < 0 || part.slice(0, eq).trim() !== name) continue
     const value = part.slice(eq + 1).trim()
     return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null
   }
   return null
 }
+
+/** Holds a sign-in ticket (lib/two-factor/challenge.ts) between the password and the code. */
+export const TICKET_COOKIE = "hc_ticket"
+
+export const readTicketToken = (cookieHeader: string | null) => readToken(cookieHeader, TICKET_COOKIE)
 
 // Order matters: Edge and Opera also say Chrome, Chrome also says Safari, phones also name a desktop system.
 const BROWSERS: [RegExp, string][] = [[/Edg(e|A|iOS)?\//, "Edge"], [/OPR\//, "Opera"], [/Firefox\/|FxiOS\//, "Firefox"], [/Chrome\/|CriOS\//, "Chrome"], [/Safari\//, "Safari"]]

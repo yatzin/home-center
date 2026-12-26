@@ -6,6 +6,8 @@ import { cookies } from "next/headers"
 import { SIDEBAR_COOKIE, readSidebarCollapsed } from "@/lib/sidebar-state"
 import { PLACEMENTS, readPlacement } from "@/lib/placement"
 import { prisma } from "@/lib/prisma"
+import { BROWSER_COOKIE } from "@/lib/known-browser"
+import { touchBrowser } from "@/lib/known-browser-server"
 import { Sidebar } from "@/components/sidebar"
 import { SecretBanner } from "@/components/secret-banner"
 import { MainScroll } from "@/components/main-scroll"
@@ -70,6 +72,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const notificationItems = notifications.map((n) => ({ ...n, href: hrefs.get(n.id) ?? "/notifications", reminder: reminders.get(n.id) }))
   const isAdmin = session.user.role === "ADMIN"
   const jar = await cookies()
+  // Not awaited: it only keeps a remembered computer from running out while it is in use.
+  void touchBrowser(session.user.id, jar.get(BROWSER_COOKIE)?.value ?? null).catch((e) => console.error("[auth] could not note this visit:", e instanceof Error ? e.message : e))
   const sidebarCollapsed = readSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value)
   // Every entry point (nav, header, floating button) disappears while the assistant is off or hidden.
   // Admins find the setup in Settings.

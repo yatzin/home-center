@@ -12,7 +12,7 @@ export default authWithPendingSteps((req) => {
   if (nextUrl.pathname === "/api/health") return NextResponse.next()
 
   // Public routes
-  const publicPaths = ["/login", "/setup", "/forgot-password", "/reset-password"]
+  const publicPaths = ["/login", "/login/code", "/setup", "/forgot-password", "/reset-password"]
   if (publicPaths.includes(nextUrl.pathname)) {
     if (session) return NextResponse.redirect(new URL("/", req.url))
     return NextResponse.next()
@@ -26,6 +26,11 @@ export default authWithPendingSteps((req) => {
   // Force password change before accessing anything else
   if (session.user.mustResetPassword && nextUrl.pathname !== "/change-password") {
     return NextResponse.redirect(new URL("/change-password", req.url))
+  }
+
+  // Then two-factor, when the household requires it and this account has none.
+  if (!session.user.mustResetPassword && session.user.mustSetUpTwoFactor && nextUrl.pathname !== "/set-up-two-factor") {
+    return NextResponse.redirect(new URL("/set-up-two-factor", req.url))
   }
 
   return NextResponse.next()

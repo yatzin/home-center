@@ -1,3 +1,4 @@
+import { readableTotp } from "./raw-settings"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { prisma } from "@/lib/prisma"
@@ -30,11 +31,12 @@ export function protectionConfig(s: BackupSettings): ProtectionConfig {
 }
 
 export async function loadSecrets(): Promise<Secrets> {
-  const [mail, llm, push, paperless] = await Promise.all([
+  const [mail, llm, push, paperless, totp] = await Promise.all([
     prisma.mailSettings.findUnique({ where: { id: SETTINGS_ID }, select: { passwordEnc: true } }),
     prisma.llmSettings.findUnique({ where: { id: "singleton" }, select: { apiKeyEnc: true } }),
     prisma.notificationSettings.findUnique({ where: { id: "singleton" }, select: { pushUrlEnc: true, pushTokenEnc: true } }),
     prisma.paperlessSettings.findUnique({ where: { id: "singleton" }, select: { apiTokenEnc: true } }),
+    prisma.twoFactor.findMany({ where: { totpSecretEnc: { not: null } }, select: { userId: true, totpSecretEnc: true } }),
   ])
   return {
     mailPassword: mail?.passwordEnc ? decrypt(mail.passwordEnc) : null,
@@ -42,6 +44,7 @@ export async function loadSecrets(): Promise<Secrets> {
     pushUrl: push?.pushUrlEnc ? decrypt(push.pushUrlEnc) : null,
     pushToken: push?.pushTokenEnc ? decrypt(push.pushTokenEnc) : null,
     paperlessToken: paperless?.apiTokenEnc ? decrypt(paperless.apiTokenEnc) : null,
+    totpSecrets: readableTotp(totp.map((t) => ({ userId: t.userId, enc: t.totpSecretEnc! }))),
   }
 }
 

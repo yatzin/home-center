@@ -2,6 +2,8 @@ import { authWithPendingSteps, signOut } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
 import bcrypt from "bcryptjs"
+import { forgetComputers } from "@/lib/known-browser-server"
+import { confirmPassword } from "@/lib/two-factor/enroll-server"
 import { checkPasswordChange, MIN_PASSWORD_LENGTH, PASSWORD_ERROR_TEXT, type PasswordChangeError } from "@/lib/password-change"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -15,7 +17,7 @@ async function changePassword(formData: FormData) {
 
   const account = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { mustResetPassword: true, passwordHash: true },
+    select: { mustResetPassword: true },
   })
   if (!account) redirect("/login")
 
@@ -27,17 +29,20 @@ async function changePassword(formData: FormData) {
       confirm: String(formData.get("confirm") ?? ""),
     },
     account,
-    (password, hash) => bcrypt.compare(password, hash)
+    (password) => confirmPassword(session.user.id, password)
   )
   if (error) redirect(`/change-password?error=${error}`)
 
   const passwordHash = await bcrypt.hash(newPassword, 12)
   // The version bump signs this account out on every device, including any
   // that someone else may have been using.
-  await prisma.user.update({
-    where: { id: session.user.id },
-    data: { passwordHash, mustResetPassword: false, sessionVersion: { increment: 1 } },
-  })
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: session.user.id },
+      data: { passwordHash, mustResetPassword: false, sessionVersion: { increment: 1 } },
+    }),
+    forgetComputers(session.user.id),
+  ])
 
   await signOut({ redirectTo: "/login?message=password-changed" })
 }

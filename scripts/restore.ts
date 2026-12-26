@@ -37,6 +37,8 @@ async function main() {
   console.log(`Backup from ${d.manifest.createdAt} (HomeCenter ${d.manifest.appVersion})`)
   for (const k of Object.keys(d.backupCounts)) if (d.backupCounts[k] || d.currentCounts[k]) console.log(`  ${k.padEnd(20)} now ${String(d.currentCounts[k]).padStart(6)}  →  backup ${d.backupCounts[k]}`)
   console.log(`Secrets: ${d.secrets}`)
+  if (d.secrets === "re-enter") console.warn("Warning: this server's AUTH_SECRET is different. Re-enter the mail password, AI key and push URL afterwards. Authenticator codes stop working; recovery codes still work.")
+  if (d.losesTwoFactor) console.warn("Warning: this backup doesn't have two-factor for everyone who uses it now. After restoring, those people sign in with just a password until they set it up again.")
   for (const w of d.warnings) console.warn(`Warning: ${w}`)
   if (args.includes("--dry-run")) {
     await cancelRestore(paths.restoreDir)

@@ -28,10 +28,12 @@ describe("refreshClaims", () => {
 })
 
 describe("withoutPendingSteps", () => {
-  it("treats a session that still owes a password change as no session", () => {
+  it("treats a session that still owes a forced step as no session", () => {
     expect(withoutPendingSteps(null)).toBeNull()
-    expect(withoutPendingSteps({ user: { mustResetPassword: true } })).toBeNull()
-    const session = { user: { mustResetPassword: false } }
+    expect(withoutPendingSteps({ user: { mustResetPassword: true, mustSetUpTwoFactor: false } })).toBeNull()
+    expect(withoutPendingSteps({ user: { mustResetPassword: false, mustSetUpTwoFactor: true } })).toBeNull()
+    expect(withoutPendingSteps({ user: { mustResetPassword: true, mustSetUpTwoFactor: true } })).toBeNull()
+    const session = { user: { mustResetPassword: false, mustSetUpTwoFactor: false } }
     expect(withoutPendingSteps(session)).toBe(session)
   })
 })
