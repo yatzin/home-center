@@ -9,12 +9,12 @@ import { openDb, releaseDbHandles } from "./snapshot"
 vi.setConfig({ testTimeout: 30_000 })
 
 const db = vi.hoisted(() => ({
-  mailUpsert: vi.fn(), llmUpsert: vi.fn(), pushUpsert: vi.fn(), paperlessUpsert: vi.fn(), userFind: vi.fn(), userUpdate: vi.fn(), deleteMany: vi.fn(), runFind: vi.fn(), runCreate: vi.fn(),
+  mailUpsert: vi.fn(), llmUpsert: vi.fn(), pushUpsert: vi.fn(), paperlessUpsert: vi.fn(), userFind: vi.fn(), userUpdate: vi.fn(), browserDelete: vi.fn(), deleteMany: vi.fn(), runFind: vi.fn(), runCreate: vi.fn(),
 }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     mailSettings: { upsert: db.mailUpsert }, llmSettings: { upsert: db.llmUpsert }, notificationSettings: { upsert: db.pushUpsert }, paperlessSettings: { upsert: db.paperlessUpsert },
-    user: { findMany: db.userFind, update: db.userUpdate },
+    user: { findMany: db.userFind, update: db.userUpdate }, userBrowser: { deleteMany: db.browserDelete },
     backupRun: { deleteMany: db.deleteMany, findFirst: db.runFind, create: db.runCreate },
   },
 }))
@@ -78,6 +78,7 @@ describe("finalizeRestore", () => {
     expect(db.paperlessUpsert).toHaveBeenCalledWith(expect.objectContaining({ update: { apiTokenEnc: "enc-pl" } }))
     expect(existsSync(path.join(dir, "secrets.enc.json"))).toBe(false)
     expect(db.userUpdate).toHaveBeenCalledTimes(2)
+    expect(db.browserDelete).toHaveBeenCalledWith()
     expect(db.runCreate).toHaveBeenCalledTimes(1)
     expect(alert.raise).toHaveBeenCalledWith(`restore:${result.appliedAt}`, expect.stringContaining("Restored from the backup"), expect.any(String))
     expect(JSON.parse(await readFile(path.join(dir, "result.json"), "utf8")).finalized).toBe(true)

@@ -1,10 +1,13 @@
+import { isDefaultPassword } from "./install/default-password"
+
 export const MIN_PASSWORD_LENGTH = 6
 
-export type PasswordChangeError = "wrong-current" | "short" | "mismatch"
+export type PasswordChangeError = "wrong-current" | "short" | "default" | "mismatch"
 
 export const PASSWORD_ERROR_TEXT: Record<PasswordChangeError, string> = {
   "wrong-current": "Your current password is not correct.",
   short: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
+  default: "Choose a password other than the default one.",
   mismatch: "Passwords do not match.",
 }
 
@@ -12,6 +15,7 @@ export const PASSWORD_ERROR_TEXT: Record<PasswordChangeError, string> = {
 export const PASSWORD_ERROR_FIELD: Record<PasswordChangeError, "current" | "next" | "confirm"> = {
   "wrong-current": "current",
   short: "next",
+  default: "next",
   mismatch: "confirm",
 }
 
@@ -29,6 +33,7 @@ export async function checkPasswordChange(
     return "wrong-current"
   }
   if (input.next.length < MIN_PASSWORD_LENGTH) return "short"
+  if (isDefaultPassword(input.next)) return "default"
   if (input.next !== input.confirm) return "mismatch"
   return null
 }

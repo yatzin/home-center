@@ -10,6 +10,8 @@ chown -R nextjs:nodejs /data
 # cannot be undone this exits non-zero, and set -e stops the container here instead of
 # letting migrate deploy create an empty database over the household's data.
 gosu nextjs npx tsx scripts/restore-apply.ts
+# A new install stops here without its own AUTH_SECRET. Must run before the database is created.
+gosu nextjs npx tsx scripts/check-secret.ts
 gosu nextjs npx prisma migrate deploy
 gosu nextjs npx tsx prisma/seed.ts
 

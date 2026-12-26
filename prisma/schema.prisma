@@ -229,6 +229,24 @@ model User {
   attachments    Attachment[]
   inboxItems     InboxItem[]
   passwordResets PasswordResetToken[]
+  browsers       UserBrowser[]
+}
+
+/// A browser this person has signed in on. Its failed sign-ins are counted apart
+/// from everyone else's, so a stranger can't lock them out. Only the SHA-256 of
+/// the cookie is stored. One browser has a row per person who uses it.
+model UserBrowser {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String
+  /// "Chrome on Windows"; never the raw user agent.
+  label      String?
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  @@unique([tokenHash, userId])
+  @@index([userId])
 }
 
 /// A one-time "forgot password" link. Only the SHA-256 of the token is stored, so

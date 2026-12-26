@@ -13,3 +13,11 @@ export function refreshClaims<T extends SessionClaims>(token: T, account: Accoun
   if ((token.sessionVersion ?? 0) !== account.sessionVersion) return null
   return { ...token, role: account.role, mustResetPassword: account.mustResetPassword }
 }
+
+/**
+ * A signed-in account that still owes a forced step (choosing a new password)
+ * counts as not signed in everywhere except on the page that completes the step.
+ */
+export function withoutPendingSteps<S extends { user: { mustResetPassword: boolean } }>(session: S | null): S | null {
+  return session && !session.user.mustResetPassword ? session : null
+}

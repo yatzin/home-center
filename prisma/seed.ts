@@ -1,6 +1,7 @@
 import { PrismaClient } from "../app/generated/prisma/client"
 import { PrismaLibSql } from "@prisma/adapter-libsql"
 import bcrypt from "bcryptjs"
+import { adminSeed } from "../lib/install/admin-seed"
 
 const url = process.env.DATABASE_URL ?? "file:./prisma/dev.db"
 const adapter = new PrismaLibSql({ url })
@@ -13,11 +14,7 @@ async function main() {
     return
   }
 
-  // Read from env vars; fall back to insecure defaults that force a password reset
-  const name = process.env.ADMIN_NAME ?? "Admin"
-  const email = (process.env.ADMIN_EMAIL ?? "admin@localhost").trim().toLowerCase()
-  const password = process.env.ADMIN_PASSWORD ?? "changeme"
-  const mustReset = !process.env.ADMIN_PASSWORD // force reset only when using the default
+  const { name, email, password, mustResetPassword: mustReset } = adminSeed(process.env)
 
   const passwordHash = await bcrypt.hash(password, 12)
   const admin = await prisma.user.create({

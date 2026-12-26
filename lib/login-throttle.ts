@@ -14,9 +14,13 @@ type Counter = { count: number; resetAt: number }
 const MAX_ENTRIES = 10_000
 
 export type LoginThrottle = {
-  isBlocked(email: string, ip: string): boolean
-  recordFailure(email: string, ip: string): void
-  recordSuccess(email: string): void
+  // `browser` identifies a browser this account has signed in on before. It gets
+  // its own count, so strangers' failures don't block it and its don't block them.
+  isBlocked(email: string, ip: string, browser?: string): boolean
+  recordFailure(email: string, ip: string, browser?: string): void
+  /** Takes back one recorded failure, for an attempt counted before its password was checked. */
+  undoFailure(email: string, ip: string, browser?: string): void
+  recordSuccess(email: string, browser?: string): void
 }
 
 export function createLoginThrottle(opts: Partial<typeof LOGIN_LIMITS> & { now?: () => number } = {}): LoginThrottle {
@@ -26,6 +30,7 @@ export function createLoginThrottle(opts: Partial<typeof LOGIN_LIMITS> & { now?:
 
   const emailKey = (email: string) => `e:${email.trim().toLowerCase()}`
   const ipKey = (ip: string) => `i:${ip}`
+  const browserKey = (browser: string, email: string) => `b:${browser}:${emailKey(email)}`
 
   function current(key: string): number {
     const c = counters.get(key)
@@ -47,13 +52,25 @@ export function createLoginThrottle(opts: Partial<typeof LOGIN_LIMITS> & { now?:
     }
   }
 
+  function drop(key: string) {
+    const existing = counters.get(key)
+    if (existing && existing.count > 0) existing.count--
+  }
+
   return {
-    isBlocked: (email, ip) => current(emailKey(email)) >= perEmail || current(ipKey(ip)) >= perIp,
-    recordFailure(email, ip) {
+    isBlocked: (email, ip, browser) =>
+      browser ? current(browserKey(browser, email)) >= perEmail : current(emailKey(email)) >= perEmail || current(ipKey(ip)) >= perIp,
+    recordFailure(email, ip, browser) {
+      if (browser) return bump(browserKey(browser, email))
       bump(emailKey(email))
       bump(ipKey(ip))
     },
-    recordSuccess: (email) => void counters.delete(emailKey(email)),
+    undoFailure(email, ip, browser) {
+      if (browser) return drop(browserKey(browser, email))
+      drop(emailKey(email))
+      drop(ipKey(ip))
+    },
+    recordSuccess: (email, browser) => void counters.delete(browser ? browserKey(browser, email) : emailKey(email)),
   }
 }
 

@@ -53,6 +53,8 @@ async function signEveryoneOut(dir: string, appliedAt: string, now: Date): Promi
   for (const u of users) {
     await prisma.user.update({ where: { id: u.id }, data: { sessionVersion: Math.max(u.sessionVersion + 1, floor) } })
   }
+  // Cookies issued by the restored household's past self shouldn't count as known either.
+  await prisma.userBrowser.deleteMany()
 }
 
 /**

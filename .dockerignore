@@ -10,3 +10,5 @@ prisma/dev.db-journal
 README.md
 PLANNING.md
 vision.md
+prod
+prod.db

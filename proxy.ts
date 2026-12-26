@@ -1,7 +1,7 @@
-import { auth } from "@/auth"
+import { authWithPendingSteps } from "@/auth"
 import { NextResponse } from "next/server"
 
-export default auth((req) => {
+export default authWithPendingSteps((req) => {
   const { nextUrl } = req
   const session = req.auth
 

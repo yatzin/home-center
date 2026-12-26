@@ -7,6 +7,7 @@ import { SIDEBAR_COOKIE, readSidebarCollapsed } from "@/lib/sidebar-state"
 import { PLACEMENTS, readPlacement } from "@/lib/placement"
 import { prisma } from "@/lib/prisma"
 import { Sidebar } from "@/components/sidebar"
+import { SecretBanner } from "@/components/secret-banner"
 import { MainScroll } from "@/components/main-scroll"
 import { MobileTabBar } from "@/components/mobile-tab-bar"
 import { MobileHeaderLead } from "@/components/mobile-header-lead"
@@ -117,7 +118,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
               {/* Extra bottom room so the floating assistant button never hides the end of a page. */}
-              <MainScroll className={cn("flex-1 overflow-y-auto p-6 max-md:p-4", floatingAssistant && "pb-20")}>{children}</MainScroll>
+              <MainScroll className={cn("flex-1 overflow-y-auto p-6 max-md:p-4", floatingAssistant && "pb-20")}>
+                {isAdmin && <SecretBanner />}
+                {children}
+              </MainScroll>
               {/* Name and version centred; the empty first column balances the coffee link on the right. */}
               <footer className="grid shrink-0 grid-cols-[1fr_auto_1fr] max-md:hidden items-center gap-2 border-t border-border/60 px-4 py-2 text-xs text-muted-foreground">
                 <span />

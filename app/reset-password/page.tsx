@@ -25,6 +25,7 @@ async function resetPassword(formData: FormData) {
 
 const ERRORS: Record<string, string> = {
   short: PASSWORD_ERROR_TEXT.short,
+  default: PASSWORD_ERROR_TEXT.default,
   mismatch: PASSWORD_ERROR_TEXT.mismatch,
   invalid: `That link has expired or was already used. Links work once and last ${RESET_TOKEN_MINUTES} minutes.`,
   throttled: "Too many attempts. Wait 15 minutes, then try again.",

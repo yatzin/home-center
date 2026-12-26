@@ -42,4 +42,9 @@ describe("checkPasswordChange", () => {
   it("rejects a confirmation that doesn't match", async () => {
     expect(await checkPasswordChange({ current: "old-password-123", next: good, confirm: `${good}!` }, account, compare)).toBe("mismatch")
   })
+
+  it("refuses the default password, so a forced change can't keep it", async () => {
+    const forced = { ...account, mustResetPassword: true }
+    expect(await checkPasswordChange({ current: "", next: "changeme", confirm: "changeme" }, forced, compare)).toBe("default")
+  })
 })

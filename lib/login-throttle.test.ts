@@ -61,6 +61,44 @@ describe("createLoginThrottle", () => {
   })
 })
 
+describe("createLoginThrottle with a known browser", () => {
+  const make = () => createLoginThrottle({ perEmail: 3, perIp: 5, windowMs: 1000, now: () => 0 })
+  const fail = (t: ReturnType<typeof make>, n: number, email: string, ip: string, browser?: string) => {
+    for (let i = 0; i < n; i++) t.recordFailure(email, ip, browser)
+  }
+
+  it("isn't blocked by failures from elsewhere, on the email or the address", () => {
+    const t = make()
+    fail(t, 6, "a@x.com", "1.1.1.1")
+    expect(t.isBlocked("a@x.com", "1.1.1.1")).toBe(true)
+    expect(t.isBlocked("a@x.com", "1.1.1.1", "b1")).toBe(false)
+  })
+
+  it("has its own limit, which blocks only that browser", () => {
+    const t = make()
+    fail(t, 3, "a@x.com", "1.1.1.1", "b1")
+    expect(t.isBlocked("a@x.com", "1.1.1.1", "b1")).toBe(true)
+    expect(t.isBlocked("a@x.com", "1.1.1.1", "b2")).toBe(false)
+    expect(t.isBlocked("a@x.com", "1.1.1.1")).toBe(false)
+  })
+
+  it("counts each person on a shared browser separately", () => {
+    const t = make()
+    fail(t, 3, "a@x.com", "1.1.1.1", "b1")
+    expect(t.isBlocked("b@x.com", "1.1.1.1", "b1")).toBe(false)
+  })
+
+  it("clears only its own count on success", () => {
+    const t = make()
+    fail(t, 3, "a@x.com", "2.2.2.2")
+    fail(t, 2, "a@x.com", "1.1.1.1", "b1")
+    t.recordSuccess("a@x.com", "b1")
+    fail(t, 2, "a@x.com", "1.1.1.1", "b1")
+    expect(t.isBlocked("a@x.com", "1.1.1.1", "b1")).toBe(false)
+    expect(t.isBlocked("a@x.com", "9.9.9.9")).toBe(true)
+  })
+})
+
 describe("clientIp", () => {
   it("takes the address the proxy appended last to X-Forwarded-For", () => {
     // A client can put anything in the header; only the last hop is the proxy's own.

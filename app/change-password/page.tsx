@@ -1,4 +1,4 @@
-import { auth, signOut } from "@/auth"
+import { authWithPendingSteps, signOut } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
 import bcrypt from "bcryptjs"
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 
 async function changePassword(formData: FormData) {
   "use server"
-  const session = await auth()
+  const session = await authWithPendingSteps()
   if (!session?.user?.id) redirect("/login")
 
   const account = await prisma.user.findUnique({
@@ -47,7 +47,7 @@ export default async function ChangePasswordPage({
 }: {
   searchParams: Promise<{ error?: string; message?: string }>
 }) {
-  const [{ error, message }, session] = await Promise.all([searchParams, auth()])
+  const [{ error, message }, session] = await Promise.all([searchParams, authWithPendingSteps()])
   // A forced reset (first sign-in, or an admin reset) just used the temporary
   // password, so it isn't asked for again.
   const askCurrent = !session?.user?.mustResetPassword

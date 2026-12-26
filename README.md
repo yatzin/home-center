@@ -281,7 +281,7 @@ services:
       MAX_UPLOAD_BYTES: "26214400"
       ADMIN_NAME: "Admin"
       ADMIN_EMAIL: "your@email.com"
-      ADMIN_PASSWORD: "changeme"
+      ADMIN_PASSWORD: ""         # blank = changeme; you change it at first sign-in
       # TZ: "America/Chicago"    # clock for backup and sync schedules
     restart: unless-stopped
     healthcheck:
@@ -298,9 +298,9 @@ Update both volume paths to folders on your host (remove the `/backups` line if 
 
 | Variable | Required? | What to put |
 |---|---|---|
-| `AUTH_SECRET` | **Yes** | A random secret: `openssl rand -base64 32`. Without it, logins won't work. |
+| `AUTH_SECRET` | **Yes** | A random secret: `openssl rand -base64 32`. A new install won't start without your own. |
 | `AUTH_URL` | No | The address you'll browse to, e.g. `http://192.168.1.50:3000`. Leave blank to auto-detect it. |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | No | Your login, used once on first boot to create the admin account and ignored after that. If you remove `ADMIN_PASSWORD`, the password is `changeme` and you must change it on first login. Without `ADMIN_EMAIL`, the email is `admin@localhost`. |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | No | Your login, used once on first boot to create the admin account and ignored after that. If `ADMIN_PASSWORD` is blank or missing, the password is `changeme`. You must change `changeme` when you first sign in, even if you set it here yourself. Without `ADMIN_EMAIL`, the email is `admin@localhost`. |
 | `NOTIFY_INTERVAL_MINUTES` | No | How often to check for due maintenance and expiring warranties. Defaults to `360` (6 hours). Set `0` to turn reminders off. An admin can override it under Settings → Notifications (minimum 5), no restart needed. |
 | `SMTP_HOST` | No | Your mail server, e.g. `smtp.gmail.com`. **Leave blank and no email is ever sent.** The in-app bell still works. |
 | `TZ` | No | Your time zone, e.g. `America/Chicago`. Backup and Paperless schedules run on the server's local time, which in a container is UTC unless you set this. |
@@ -317,7 +317,7 @@ docker compose up -d
 
 The container sets up its database and admin account automatically on first boot.
 
-**5. Log in** at `http://<your-server-ip>:3000/login` with the admin email/password from step 3. If you later forget the password, set a **Public URL** and a mail server under Settings → Mail server and the login page can send a reset email.
+**5. Log in** at `http://<your-server-ip>:3000/login` with the admin email/password from step 3. Do this right after the first start: until you change it, anyone on your network who tries `changeme` could take the admin account. If you later forget the password, set a **Public URL** and a mail server under Settings → Mail server and the login page can send a reset email.
 
 > **Keep it off the open internet.** HomeCenter holds your household's records, and optionally your family's health records, behind a single login. It serves plain HTTP on port 3000 and has no built-in HTTPS. Don't forward that port from your router or publish it to the web. For access away from home, use a VPN to your home network (WireGuard, Tailscale or your router's own). If you must publish it, put it behind a reverse proxy that adds HTTPS, set `AUTH_URL` to the public address, and use a long admin password.
 
@@ -328,7 +328,7 @@ Only `AUTH_SECRET` is required. A value set in the app's Settings wins over the 
 | Variable | Default | What it does |
 |---|---|---|
 | `DATABASE_URL` | `file:/data/homecenter.db` in the compose file | Where the SQLite database lives. |
-| `AUTH_SECRET` | none, required | Signs sessions and encrypts stored secrets. Changing it logs everyone out and means re-entering the mail, AI, push and Paperless secrets (protected backups carry them). |
+| `AUTH_SECRET` | none, required | Signs sessions and encrypts stored secrets. Changing it logs everyone out and means re-entering the mail, AI, push and Paperless secrets (protected backups carry them). If you protect backups with a password, set that again too: those backups fail until you do. |
 | `AUTH_URL` | auto-detected | The address you browse to. |
 | `MAX_UPLOAD_BYTES` | `26214400` (25 MiB) | Largest single upload. |
 | `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `Admin` / `admin@localhost` / `changeme` | First-boot admin account only. |
@@ -608,7 +608,7 @@ Yes. An admin adds users under Settings → Users as admin or standard. Everyone
 
 ### How is health data protected?
 
-It stays in the database on your server, behind HomeCenter's login with sign-in throttling. The database file itself isn't encrypted, so protect the data folder like any other private files. The assistant can't read health documents unless an admin allows it, and you can hide the Health section entirely.
+It stays in the database on your server, behind HomeCenter's login. After 10 wrong passwords for an email, or 30 from one address, sign-in pauses for 15 minutes. A browser you've signed in on before has its own count, so someone else's guesses don't lock you out. The database file itself isn't encrypted, so protect the data folder like any other private files. The assistant can't read health documents unless an admin allows it, and you can hide the Health section entirely.
 
 ### Can I install it as an app?
 
@@ -623,6 +623,8 @@ docker compose pull && docker compose up -d
 ```
 
 In Portainer: **Pull and redeploy**. Take a backup first (Settings → Data & backups → **Back up now**).
+
+If you copy a newer `docker-compose.yml`, keep your own `AUTH_SECRET`: the sample leaves it blank. If you see a red banner about a published signing key, your install uses the value an older sample shipped with. Follow the steps in the banner to replace it.
 
 ## Local development
 
