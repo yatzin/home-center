@@ -234,6 +234,7 @@ model User {
   recoveryCodes  RecoveryCode[]
   signInTickets  SignInTicket[]
   emailCodes     EmailCode[]
+  google         GoogleConnection?
 }
 
 /// How someone proves it's them after their password. No row, or neither method on,
@@ -309,7 +310,26 @@ model SignInSettings {
   requireTwoFactor TwoFactorRule @default(NOBODY)
   /// Days since last use that a remembered computer skips the code; 0 means forever.
   rememberDays     Int           @default(90)
+  /// Sign in with Google. Works only while on AND googleTested matches the current address, ID and secret.
+  googleEnabled    Boolean       @default(false)
+  googleClientId   String?
+  /// AES-256-GCM, keyed from AUTH_SECRET — see lib/secret-box.ts.
+  googleSecretEnc  String?
+  /// Fingerprint of the setup that last passed a test — see lib/google/availability.ts.
+  googleTested     String?
   updatedAt        DateTime      @updatedAt
+}
+
+/// The one Google account a person signs in with, connected by them. Matched by
+/// googleId only: an email address can change hands.
+model GoogleConnection {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Google's permanent account ID (the "sub" claim).
+  googleId    String   @unique
+  /// Shown to its owner, never used to find an account.
+  email       String
+  connectedAt DateTime @default(now())
 }
 
 /// A browser this person has signed in on. Its failed sign-ins are counted apart

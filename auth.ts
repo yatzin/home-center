@@ -5,14 +5,14 @@ import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import { storedEmail } from "@/lib/user-email-server"
 import { verifyLogin } from "@/lib/auth-credentials"
-import { refreshClaims, withoutPendingSteps } from "@/lib/auth-session"
-import { BROWSER_COOKIE, BROWSER_MAX_AGE_DAYS, readBrowserToken, readTicketToken, TICKET_COOKIE } from "@/lib/known-browser"
-import { isRememberedHere, knownBrowser, markBrowserKnown } from "@/lib/known-browser-server"
+import { sessionCallbacks } from "@/lib/auth-claims-server"
+import { cookieOptions, rememberBrowser } from "@/lib/auth-cookies"
+import { withoutPendingSteps } from "@/lib/auth-session"
+import { readBrowserToken, readTicketToken, TICKET_COOKIE } from "@/lib/known-browser"
+import { isRememberedHere, knownBrowser } from "@/lib/known-browser-server"
 import { clientIp, createLoginThrottle } from "@/lib/login-throttle"
 import { afterPassword, checkCode, TICKET_MINUTES, type CodeMethod, type CodeResult } from "@/lib/two-factor/challenge"
 import { challengeDeps } from "@/lib/two-factor/challenge-server"
-import { mustSetUp } from "@/lib/two-factor/policy"
-import { loadSignInSettings } from "@/lib/two-factor/state-server"
 
 // One throttle per process, kept on globalThis because route handlers and
 // server actions can each load their own copy of this module.
@@ -83,58 +83,13 @@ const nextAuth = NextAuth({
       },
     }),
   ],
-  callbacks: {
-    // Runs on every session read, not only at sign-in: the account is re-read
-    // so a role change, a deleted account or a revoked session (password
-    // change, admin reset) takes effect on the next request. Returning null
-    // ends the session.
-    async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id
-        token.sessionVersion = (user as { sessionVersion: number }).sessionVersion
-      }
-      if (typeof token.id !== "string") return null
-      const [account, settings] = await Promise.all([
-        prisma.user.findUnique({
-          where: { id: token.id },
-          select: { role: true, mustResetPassword: true, sessionVersion: true, twoFactor: { select: { totpSecretEnc: true, emailEnabled: true } } },
-        }),
-        loadSignInSettings(),
-      ])
-      const claims = refreshClaims(token as typeof token & { sessionVersion?: number }, account)
-      if (!claims || !account) return null
-      const hasMethod = !!account.twoFactor?.totpSecretEnc || !!account.twoFactor?.emailEnabled
-      return { ...claims, mustSetUpTwoFactor: mustSetUp(settings.requireTwoFactor, account.role, hasMethod) }
-    },
-    session({ session, token }) {
-      session.user.id = token.id as string
-      session.user.role = token.role as string
-      session.user.mustResetPassword = token.mustResetPassword as boolean
-      session.user.mustSetUpTwoFactor = token.mustSetUpTwoFactor as boolean
-      return session
-    },
-  },
+  callbacks: sessionCallbacks,
   pages: {
     signIn: "/login",
   },
   session: { strategy: "jwt" },
   trustHost: true,
 })
-
-function cookieOptions(request: Request, maxAge: number) {
-  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() || new URL(request.url).protocol.replace(":", "")
-  return { httpOnly: true, sameSite: "lax", path: "/", secure: proto === "https", maxAge } as const
-}
-
-/** Sets the known-browser cookie. Only a convenience, so a failure is logged and never stops the sign-in. */
-async function rememberBrowser(userId: string, request: Request, remember?: boolean) {
-  try {
-    const token = await markBrowserKnown(userId, readBrowserToken(request.headers.get("cookie")), request.headers.get("user-agent"), remember)
-    ;(await cookies()).set(BROWSER_COOKIE, token, cookieOptions(request, BROWSER_MAX_AGE_DAYS * 86_400))
-  } catch (error) {
-    console.error("[auth] could not mark this browser as known:", error instanceof Error ? error.message : error)
-  }
-}
 
 export const { handlers, signIn, signOut } = nextAuth
 

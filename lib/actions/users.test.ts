@@ -91,3 +91,19 @@ describe("resetting someone's two-factor", () => {
     expect((await user()).passwordHash).toBe(hash)
   })
 })
+
+describe("passwords and a connected Google account", () => {
+  const connected = async () => (await prisma.googleConnection.count({ where: { userId: id } })) === 1
+  beforeEach(() => prisma.googleConnection.create({ data: { userId: id, googleId: id, email: "g@gmail.com" } }))
+
+  it("changing your own keeps it", async () => {
+    expect(await a.changeOwnPassword({ current: PW, next: "another-one", confirm: "another-one" })).toEqual({ success: true })
+    expect(await connected()).toBe(true)
+  })
+
+  it("an admin's password reset disconnects it", async () => {
+    h.session = { user: { id: "admin", role: "ADMIN" } }
+    await a.resetUserPassword(id)
+    expect(await connected()).toBe(false)
+  })
+})

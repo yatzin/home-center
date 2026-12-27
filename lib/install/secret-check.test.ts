@@ -12,6 +12,13 @@ describe("secretState", () => {
     expect(secretState(` ${PUBLIC_VALUE} `)).toBe("public")
     expect(secretState("a-private-secret")).toBe("ok")
   })
+
+  it("knows the older name, which sign-in only uses when AUTH_SECRET is absent", () => {
+    expect(secretState(undefined, "a-private-secret")).toBe("old-name")
+    expect(secretState("", "a-private-secret")).toBe("missing")
+    expect(secretState("a-private-secret", "another")).toBe("ok")
+    expect(secretState(undefined, " ")).toBe("missing")
+  })
 })
 
 describe("secretBootDecision", () => {
@@ -27,6 +34,7 @@ describe("secretBootDecision", () => {
 
   it("never stops an existing install", () => {
     expect(secretBootDecision("missing", true).exitCode).toBe(0)
+    expect(secretBootDecision("old-name", true).exitCode).toBe(0)
     expect(secretBootDecision("public", true).exitCode).toBe(0)
   })
 

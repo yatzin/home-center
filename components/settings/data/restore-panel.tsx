@@ -23,9 +23,9 @@ const LABELS: Record<string, string> = {
   Provider: "Providers", InboxItem: "Intake items",
 }
 const SECRETS: Record<string, string> = {
-  carried: "The mail password, AI key, push URL and authenticator setups come with this backup.",
-  "same-secret": "The mail password, AI key, push URL and authenticator setups will work (same AUTH_SECRET).",
-  "re-enter": "You'll need to re-enter the mail password, AI key and push URL afterwards. Authenticator codes will stop working too: sign in with a recovery code, then set the app up again.",
+  carried: "The mail password, AI key, push URL, Google client secret and authenticator setups come with this backup.",
+  "same-secret": "The mail password, AI key, push URL, Google client secret and authenticator setups will work (same AUTH_SECRET).",
+  "re-enter": "You'll need to re-enter the mail password, AI key, push URL and Google client secret afterwards. Authenticator codes will stop working too: sign in with a recovery code, then set the app up again.",
   none: "",
 }
 const LOSES_TWO_FACTOR = "This backup doesn't have two-factor for everyone who uses it now. After restoring, those people sign in with just a password until they set it up again."

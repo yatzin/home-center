@@ -14,6 +14,7 @@ import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "
 import { Badge } from "@/components/ui/badge"
 import { FieldHelp } from "@/components/ui/field-help"
 import { createUser, updateUserRole, resetUserPassword, deleteUser, resetUserTwoFactor, updateSelf, changeOwnPassword } from "@/lib/actions/users"
+import { disconnectUserGoogle } from "@/lib/actions/google"
 import { confirmNewEmail } from "@/lib/actions/two-factor"
 import { Label } from "@/components/ui/label"
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-change"
@@ -21,7 +22,7 @@ import { nameText } from "@/lib/input-limits"
 import { showServerError } from "@/components/forms/server-errors"
 import type { User as PrismaUser } from "@/app/generated/prisma/client"
 
-type User = Pick<PrismaUser, "id" | "name" | "email" | "role" | "mustResetPassword"> & { twoFactor: boolean }
+type User = Pick<PrismaUser, "id" | "name" | "email" | "role" | "mustResetPassword"> & { twoFactor: boolean; google: boolean }
 
 const roleLabel: Record<string, string> = { ADMIN: "Admin", USER: "User" }
 
@@ -38,7 +39,7 @@ export function UserManagement({ users, currentUserId }: { users: User[]; curren
   }
 
   async function handleResetPassword(id: string, name: string) {
-    if (!confirm(`Reset password for ${name}? They will need to set a new password on next login.`)) return
+    if (!confirm(`Reset password for ${name}? They will need to set a new password on next login, and connect their Google account again if they use one.`)) return
     const result = await resetUserPassword(id)
     if (result?.error) { toast.error(result.error); return }
     setTempPassword({ name, password: result.tempPassword! })
@@ -49,6 +50,13 @@ export function UserManagement({ users, currentUserId }: { users: User[]; curren
     const result = await resetUserTwoFactor(id)
     if (result?.error) toast.error(result.error)
     else toast.success(`Two-factor is off for ${name}.`)
+  }
+
+  async function handleDisconnectGoogle(id: string, name: string) {
+    if (!confirm(`Disconnect ${name}'s Google account? This signs them out everywhere. They can still sign in with their password.`)) return
+    const result = await disconnectUserGoogle(id)
+    if ("error" in result) toast.error(result.error)
+    else toast.success("Google account disconnected.")
   }
 
   async function handleDelete(id: string, name: string) {
@@ -85,6 +93,7 @@ export function UserManagement({ users, currentUserId }: { users: User[]; curren
                   {u.id === currentUserId && <Badge variant="outline" className="ml-2 text-xs">You</Badge>}
                   {u.mustResetPassword && <Badge variant="secondary" className="ml-2 text-xs">Must reset pw</Badge>}
                   {u.twoFactor && <Badge variant="outline" className="ml-2 text-xs">Two-factor</Badge>}
+                  {u.google && <Badge variant="outline" className="ml-2 text-xs">Google</Badge>}
                 </td>
                 <td className="max-w-64 truncate px-4 py-3 text-muted-foreground hidden sm:table-cell" title={u.email}>{u.email}</td>
                 <td className="px-4 py-3">
@@ -113,6 +122,7 @@ export function UserManagement({ users, currentUserId }: { users: User[]; curren
                       <>
                         <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => handleResetPassword(u.id, u.name)}>Reset pw</Button>
                         {u.twoFactor && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => handleResetTwoFactor(u.id, u.name)}>Reset 2FA</Button>}
+                        {u.google && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => handleDisconnectGoogle(u.id, u.name)}>Disconnect Google</Button>}
                         <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleDelete(u.id, u.name)}>Delete</Button>
                       </>
                     )}

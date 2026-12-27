@@ -1,6 +1,6 @@
 # Sign-in security, two-factor and Google sign-in: design
 
-Date: 2026-12-26. Status: approved 2026-12-26; parts 1 and 2 built, part 3 (Google) not planned yet.
+Date: 2026-12-26. Status: approved 2026-12-26; all three parts built; Google still to be tried on a real domain.
 
 ## Intent
 Make HomeCenter safe to sign in to, whether it runs on a home network or behind a public

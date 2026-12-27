@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from "vitest"
 import { decrypt, encrypt } from "../secret-box"
 import { unreadableSecrets } from "./secret-notices"
 
-const none = { mail: null, llm: null, pushUrl: null, pushToken: null, paperless: null, backup: null, apps: [] }
-const all = { mail: "a", llm: "b", pushUrl: "c", pushToken: "d", paperless: "e", backup: "f", apps: ["g", "h"] }
+const none = { mail: null, llm: null, pushUrl: null, pushToken: null, paperless: null, google: null, backup: null, apps: [] }
+const all = { mail: "a", llm: "b", pushUrl: "c", pushToken: "d", paperless: "e", google: "i", backup: "f", apps: ["g", "h"] }
 
 describe("unreadableSecrets", () => {
   it("is empty when nothing is stored or everything reads", () => {
@@ -13,7 +13,7 @@ describe("unreadableSecrets", () => {
 
   it("names each one that can't be read, in order", () => {
     expect(unreadableSecrets(all, () => null)).toEqual([
-      "Mail password", "AI key", "Push address", "Push token", "Paperless token", "Backup password", "Authenticator apps",
+      "Mail password", "AI key", "Push address", "Push token", "Paperless token", "Google sign-in secret", "Backup password", "Authenticator apps",
     ])
     expect(unreadableSecrets({ ...none, paperless: "e" }, () => null)).toEqual(["Paperless token"])
     expect(unreadableSecrets({ ...none, apps: ["g", "h"] }, (v) => (v === "g" ? v : null))).toEqual(["Authenticator apps"])

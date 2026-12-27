@@ -21,7 +21,8 @@ export function contentSecurityPolicy(isDev: boolean, { wasm = false }: { wasm?:
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    // Sign in with Google is a form that ends up there; Chrome checks the redirect as well.
+    "form-action 'self' https://accounts.google.com",
     "frame-ancestors 'none'",
   ].join("; ")
 }

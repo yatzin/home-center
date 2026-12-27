@@ -42,7 +42,8 @@ export async function confirmPassword(userId: string, password: unknown): Promis
   return "ok"
 }
 
-async function passwordError(userId: string, password: unknown): Promise<Failed | null> {
+/** What to show when it isn't right, or null when it is. */
+export async function passwordError(userId: string, password: unknown): Promise<Failed | null> {
   const r = await confirmPassword(userId, password)
   return r === "ok" ? null : r === "paused" ? PAUSED : { error: "Your current password is not correct." }
 }

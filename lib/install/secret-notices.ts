@@ -1,4 +1,4 @@
-export type StoredSecrets = Record<"mail" | "llm" | "pushUrl" | "pushToken" | "paperless" | "backup", string | null> & { apps: string[] }
+export type StoredSecrets = Record<"mail" | "llm" | "pushUrl" | "pushToken" | "paperless" | "google" | "backup", string | null> & { apps: string[] }
 
 export const AUTHENTICATOR_APPS = "Authenticator apps"
 
@@ -8,6 +8,7 @@ const LABELS: [Exclude<keyof StoredSecrets, "apps">, string][] = [
   ["pushUrl", "Push address"],
   ["pushToken", "Push token"],
   ["paperless", "Paperless token"],
+  ["google", "Google sign-in secret"],
   ["backup", "Backup password"],
 ]
 

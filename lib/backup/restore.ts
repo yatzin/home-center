@@ -48,7 +48,8 @@ async function secretsStatus(dbFile: string, manifest: Manifest): Promise<Secret
     const paperless = await c.execute(`SELECT apiTokenEnc AS v FROM "PaperlessSettings"`).catch(() => ({ rows: [] }))
     const pushRows = await c.execute(`SELECT pushUrlEnc AS v FROM "NotificationSettings" UNION ALL SELECT pushTokenEnc FROM "NotificationSettings"`).catch(() => ({ rows: [] }))
     const totp = await c.execute(`SELECT totpSecretEnc AS v FROM "TwoFactor"`).catch(() => ({ rows: [] }))
-    const stored = [...mail.rows, ...llm.rows, ...paperless.rows, ...pushRows.rows, ...totp.rows].map((r) => r.v as string | null).filter((v): v is string => !!v)
+    const google = await c.execute(`SELECT googleSecretEnc AS v FROM "SignInSettings"`).catch(() => ({ rows: [] }))
+    const stored = [...mail.rows, ...llm.rows, ...paperless.rows, ...pushRows.rows, ...totp.rows, ...google.rows].map((r) => r.v as string | null).filter((v): v is string => !!v)
     if (stored.length === 0) return "none"
     return stored.every((v) => decrypt(v) !== null) ? "same-secret" : "re-enter"
   } finally {
@@ -207,6 +208,7 @@ export async function stage(i: { paths: RestorePaths; now?: Date }): Promise<voi
         pushUrlEnc: s.pushUrl ? encrypt(s.pushUrl) : null,
         pushTokenEnc: s.pushToken ? encrypt(s.pushToken) : null,
         paperlessTokenEnc: s.paperlessToken ? encrypt(s.paperlessToken) : null,
+        googleClientSecretEnc: s.googleClientSecret ? encrypt(s.googleClientSecret) : null,
         totpSecretsEnc: Object.fromEntries(Object.entries(s.totpSecrets ?? {}).map(([userId, secret]) => [userId, encrypt(secret)])),
       }))
     }

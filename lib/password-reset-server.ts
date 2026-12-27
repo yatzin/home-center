@@ -65,6 +65,8 @@ export const completeDeps: CompleteDeps = {
       prisma.user.update({ where: { id: userId }, data: { passwordHash, mustResetPassword: false, sessionVersion: { increment: 1 } } }),
       prisma.passwordResetToken.deleteMany({ where: { userId } }),
       forgetComputers(userId),
+      // This is how someone takes an account back, so a Google account a stranger connected must not survive it.
+      prisma.googleConnection.deleteMany({ where: { userId } }),
     ])
   },
   now: () => new Date(),

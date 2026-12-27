@@ -1,6 +1,6 @@
 import { signIn } from "@/auth"
 import { AuthError, CredentialsSignin } from "next-auth"
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -8,9 +8,14 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { Home } from "lucide-react"
 import { BrandIcon } from "@/components/brand-icon"
+import { GoogleLogo } from "@/components/google-logo"
 import Link from "next/link"
 import { loadMailConfig } from "@/lib/notifications/mail-config"
 import { isMailConfigured } from "@/lib/notifications/mailer"
+import { signInWithGoogle } from "@/lib/actions/google"
+import { openedAt } from "@/lib/google/auth"
+import { loginMessage } from "@/lib/google/results"
+import { loadGoogleSettings } from "@/lib/google/settings-server"
 import { TICKET_COOKIE } from "@/lib/known-browser"
 import { sendSignInCode } from "@/lib/two-factor/challenge"
 import { challengeDeps, loadTicketView } from "@/lib/two-factor/challenge-server"
@@ -44,9 +49,12 @@ async function login(formData: FormData) {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string }>
+  searchParams: Promise<{ error?: string; message?: string; google?: string }>
 }) {
-  const { error, message } = await searchParams
+  const { error, message, google } = await searchParams
+  const googleMessage = error ? null : loginMessage(google)
+  // Only where it will work: turned on, tested, and opened at the public address.
+  const { available: googleOn } = await loadGoogleSettings(openedAt(await headers()))
   // Offered after a failed sign-in, and only when there's a mail server to send the new password.
   const mailConfig = error === "1" ? await loadMailConfig() : null
   const canReset = mailConfig !== null && isMailConfigured(mailConfig) && !mailConfig.passwordUnreadable
@@ -76,6 +84,7 @@ export default async function LoginPage({
                   : "Invalid email or password."}
               </CardDescription>
             )}
+            {googleMessage && <CardDescription role="alert" className="text-destructive">{googleMessage}</CardDescription>}
             {!error && message === "password-changed" && (
               <CardDescription className="text-emerald-700 dark:text-emerald-400">
                 Password changed. Sign in with your new password.
@@ -114,6 +123,19 @@ export default async function LoginPage({
                 </Link>
               )}
             </form>
+            {googleOn && (
+              <form action={signInWithGoogle} className="mt-4 space-y-4">
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" />
+                  or
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+                <Button type="submit" variant="outline" className="w-full">
+                  <GoogleLogo className="size-4" />
+                  Sign in with Google
+                </Button>
+              </form>
+            )}
           </CardContent>
         </Card>
       </div>

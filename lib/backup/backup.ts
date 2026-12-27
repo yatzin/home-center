@@ -16,7 +16,7 @@ export type ProtectionConfig =
   | { mode: "password"; password: string }
 
 // The later fields are optional so archives made before they existed still read back. totpSecrets is user id to authenticator secret.
-export type Secrets = { mailPassword: string | null; llmApiKey: string | null; pushUrl?: string | null; pushToken?: string | null; paperlessToken?: string | null; totpSecrets?: Record<string, string> }
+export type Secrets = { mailPassword: string | null; llmApiKey: string | null; pushUrl?: string | null; pushToken?: string | null; paperlessToken?: string | null; googleClientSecret?: string | null; totpSecrets?: Record<string, string> }
 
 export type BackupInput = {
   dbPath: string
@@ -73,7 +73,7 @@ export async function createBackup(input: BackupInput): Promise<BackupOutcome> {
       input.onProgress?.(++done, refs.files.length)
     }
     const secrets = input.secrets
-    const hasSecrets = mode !== "none" && !!secrets && !!(secrets.mailPassword || secrets.llmApiKey || secrets.pushUrl || secrets.pushToken || secrets.paperlessToken || Object.keys(secrets.totpSecrets ?? {}).length)
+    const hasSecrets = mode !== "none" && !!secrets && !!(secrets.mailPassword || secrets.llmApiKey || secrets.pushUrl || secrets.pushToken || secrets.paperlessToken || secrets.googleClientSecret || Object.keys(secrets.totpSecrets ?? {}).length)
     if (hasSecrets) await writer.addBytes(SECRETS_ENTRY, JSON.stringify(secrets))
     if (input.readable) await input.readable(snap, writer)
 
