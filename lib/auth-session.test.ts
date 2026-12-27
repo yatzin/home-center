@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { refreshClaims } from "./auth-session"
+import { refreshClaims, withoutPendingSteps } from "./auth-session"
 
 const token = { id: "u1", role: "ADMIN", mustResetPassword: false, sessionVersion: 2 }
 
@@ -24,5 +24,16 @@ describe("refreshClaims", () => {
     const old = { id: "u1", role: "ADMIN", mustResetPassword: false }
     expect(refreshClaims(old, { role: "ADMIN", mustResetPassword: false, sessionVersion: 0 })).not.toBeNull()
     expect(refreshClaims(old, { role: "ADMIN", mustResetPassword: false, sessionVersion: 1 })).toBeNull()
+  })
+})
+
+describe("withoutPendingSteps", () => {
+  it("treats a session that still owes a forced step as no session", () => {
+    expect(withoutPendingSteps(null)).toBeNull()
+    expect(withoutPendingSteps({ user: { mustResetPassword: true, mustSetUpTwoFactor: false } })).toBeNull()
+    expect(withoutPendingSteps({ user: { mustResetPassword: false, mustSetUpTwoFactor: true } })).toBeNull()
+    expect(withoutPendingSteps({ user: { mustResetPassword: true, mustSetUpTwoFactor: true } })).toBeNull()
+    const session = { user: { mustResetPassword: false, mustSetUpTwoFactor: false } }
+    expect(withoutPendingSteps(session)).toBe(session)
   })
 })

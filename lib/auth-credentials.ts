@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { normalizeEmail } from "./email-address"
+import { isDefaultPassword } from "./install/default-password"
 import type { LoginThrottle } from "./login-throttle"
 
 // The sign-in check behind auth.ts, kept free of next-auth and Prisma so it can
@@ -25,6 +26,10 @@ export type SignedInUser = Omit<StoredUser, "passwordHash">
 export type LoginDeps = {
   findUser(email: string): Promise<StoredUser | null>
   compare(password: string, hash: string): Promise<boolean>
+  /** Flags the account so nothing else opens until a new password is chosen. */
+  requirePasswordChange(userId: string): Promise<void>
+  /** An identifier for this browser when the user has signed in on it before, else null. */
+  knownBrowser(userId: string): Promise<string | null>
   throttle: LoginThrottle
 }
 
@@ -38,16 +43,21 @@ export async function verifyLogin(input: unknown, ip: string, deps: LoginDeps): 
   const email = normalizeEmail(parsed.data.email)
   const { password } = parsed.data
 
-  if (deps.throttle.isBlocked(email, ip)) return { status: "throttled" }
-
   const user = await deps.findUser(email)
-  const valid = await deps.compare(password, user?.passwordHash ?? DUMMY_HASH)
-  if (!user || !valid) {
-    deps.throttle.recordFailure(email, ip)
-    return { status: "invalid" }
-  }
+  const browser = (user && (await deps.knownBrowser(user.id))) ?? undefined
+  if (deps.throttle.isBlocked(email, ip, browser)) return { status: "throttled" }
+  // Counted before the slow password check, so many guesses sent at once can't all
+  // get past the limit. Taken back below when the password is right.
+  deps.throttle.recordFailure(email, ip, browser)
 
-  deps.throttle.recordSuccess(email)
+  const valid = await deps.compare(password, user?.passwordHash ?? DUMMY_HASH)
+  if (!user || !valid) return { status: "invalid" }
+
+  deps.throttle.undoFailure(email, ip, browser)
+  deps.throttle.recordSuccess(email, browser)
+  // Catches installs set up before the default password forced a change.
+  const onDefault = isDefaultPassword(password)
+  if (onDefault && !user.mustResetPassword) await deps.requirePasswordChange(user.id)
   return {
     status: "ok",
     user: {
@@ -55,7 +65,7 @@ export async function verifyLogin(input: unknown, ip: string, deps: LoginDeps): 
       name: user.name,
       email: user.email,
       role: user.role,
-      mustResetPassword: user.mustResetPassword,
+      mustResetPassword: user.mustResetPassword || onDefault,
       sessionVersion: user.sessionVersion,
     },
   }

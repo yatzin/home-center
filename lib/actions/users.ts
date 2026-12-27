@@ -9,7 +9,9 @@ import bcrypt from "bcryptjs"
 import { randomBytes } from "crypto"
 import { emailAddress, sameEmail } from "@/lib/email-address"
 import { nameText } from "@/lib/input-limits"
+import { forgetComputers } from "@/lib/known-browser-server"
 import { emailTaken } from "@/lib/user-email-server"
+import { confirmPassword, resetTwoFactor, startEmailChange } from "@/lib/two-factor/enroll-server"
 import { checkPasswordChange, PASSWORD_ERROR_FIELD, PASSWORD_ERROR_TEXT } from "@/lib/password-change"
 
 async function requireAdmin() {
@@ -40,24 +42,32 @@ export async function updateSelf(data: { name: string; email: string; currentPas
 
   const account = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { email: true, passwordHash: true },
+    select: { email: true },
   })
   if (!account) redirect("/login")
   if (!sameEmail(parsed.data.email, account.email)) {
-    const current = parsed.data.currentPassword ?? ""
-    if (!current || !(await bcrypt.compare(current, account.passwordHash))) {
-      return { error: { currentPassword: ["Your current password is not correct."] } }
-    }
+    const current = parsed.data.currentPassword
+    const result = current ? await confirmPassword(session.user.id, current) : "wrong"
+    if (result !== "ok") return { error: { currentPassword: [PASSWORD_ERROR_TEXT[result === "paused" ? "paused" : "wrong-current"]] } }
   }
 
   if (await emailTaken(parsed.data.email, session.user.id)) return { error: { email: ["That email is already in use."] } }
 
+  // Email codes go to this address, so with them on a new one has to be confirmed first.
+  const confirmEmail =
+    !sameEmail(parsed.data.email, account.email) &&
+    !!(await prisma.twoFactor.findUnique({ where: { userId: session.user.id }, select: { emailEnabled: true } }))?.emailEnabled
+  if (confirmEmail) {
+    const sent = await startEmailChange(session.user.id, parsed.data.email)
+    if ("error" in sent) return { error: { email: [sent.error] } }
+  }
+
   await prisma.user.update({
     where: { id: session.user.id },
-    data: { name: parsed.data.name, email: parsed.data.email },
+    data: { name: parsed.data.name, ...(confirmEmail ? {} : { email: parsed.data.email }) },
   })
   revalidatePath("/settings")
-  return { success: true }
+  return { success: true, confirmEmail }
 }
 
 export async function updateEmailDigest(digest: string) {
@@ -152,7 +162,7 @@ export async function changeOwnPassword(input: { current: string; next: string; 
   if (!session?.user?.id) redirect("/login")
   const account = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { mustResetPassword: true, passwordHash: true },
+    select: { mustResetPassword: true },
   })
   if (!account) redirect("/login")
 
@@ -160,15 +170,18 @@ export async function changeOwnPassword(input: { current: string; next: string; 
   const error = await checkPasswordChange(
     { current: String(input.current ?? ""), next, confirm: String(input.confirm ?? "") },
     account,
-    (password, hash) => bcrypt.compare(password, hash)
+    (password) => confirmPassword(session.user.id, password)
   )
   if (error) return { error: PASSWORD_ERROR_TEXT[error], field: PASSWORD_ERROR_FIELD[error] }
 
   const passwordHash = await bcrypt.hash(next, 12)
-  await prisma.user.update({
-    where: { id: session.user.id },
-    data: { passwordHash, mustResetPassword: false, sessionVersion: { increment: 1 } },
-  })
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: session.user.id },
+      data: { passwordHash, mustResetPassword: false, sessionVersion: { increment: 1 } },
+    }),
+    forgetComputers(session.user.id),
+  ])
   return { success: true }
 }
 
@@ -178,10 +191,24 @@ export async function resetUserPassword(id: string) {
 
   const tempPassword = generateTempPassword()
   const passwordHash = await bcrypt.hash(tempPassword, 12)
-  // Ends that user's sessions everywhere: the old password is no longer theirs.
-  await prisma.user.update({ where: { id }, data: { passwordHash, mustResetPassword: true, sessionVersion: { increment: 1 } } })
+  // Ends that user's sessions everywhere: the old password is no longer theirs. Their Google
+  // account goes too, or whoever had got in could have left their own connected.
+  await prisma.$transaction([
+    prisma.user.update({ where: { id }, data: { passwordHash, mustResetPassword: true, sessionVersion: { increment: 1 } } }),
+    forgetComputers(id),
+    prisma.googleConnection.deleteMany({ where: { userId: id } }),
+  ])
   revalidatePath("/settings")
   return { success: true, tempPassword }
+}
+
+/** For someone who lost their phone or codes. They sign in with their password and can set it up again. */
+export async function resetUserTwoFactor(id: string) {
+  const session = await requireAdmin()
+  if (id === session.user.id) return { error: "Use Settings → Sign-in for your own account." }
+  await resetTwoFactor(id)
+  revalidatePath("/settings")
+  return { success: true }
 }
 
 export async function deleteUser(id: string) {

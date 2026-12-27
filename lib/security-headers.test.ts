@@ -13,7 +13,7 @@ describe("contentSecurityPolicy", () => {
     const csp = contentSecurityPolicy(false)
     expect(csp).toContain("default-src 'self'")
     expect(csp).toContain("connect-src 'self'")
-    expect(csp).toContain("form-action 'self'")
+    expect(csp).toContain("form-action 'self' https://accounts.google.com;")
     expect(csp).toContain("object-src 'none'")
   })
 

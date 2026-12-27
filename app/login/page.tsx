@@ -1,5 +1,6 @@
 import { signIn } from "@/auth"
 import { AuthError, CredentialsSignin } from "next-auth"
+import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -7,9 +8,17 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { Home } from "lucide-react"
 import { BrandIcon } from "@/components/brand-icon"
+import { GoogleLogo } from "@/components/google-logo"
 import Link from "next/link"
 import { loadMailConfig } from "@/lib/notifications/mail-config"
 import { isMailConfigured } from "@/lib/notifications/mailer"
+import { signInWithGoogle } from "@/lib/actions/google"
+import { openedAt } from "@/lib/google/auth"
+import { loginMessage } from "@/lib/google/results"
+import { loadGoogleSettings } from "@/lib/google/settings-server"
+import { TICKET_COOKIE } from "@/lib/known-browser"
+import { sendSignInCode } from "@/lib/two-factor/challenge"
+import { challengeDeps, loadTicketView } from "@/lib/two-factor/challenge-server"
 
 async function login(formData: FormData) {
   "use server"
@@ -23,6 +32,13 @@ async function login(formData: FormData) {
     if (error instanceof CredentialsSignin && error.code === "rate_limited") {
       redirect("/login?error=locked")
     }
+    if (error instanceof CredentialsSignin && error.code === "two_factor") {
+      // Emailed right away when that's the only method. Done here, not on the page, so a reload doesn't send another.
+      const ticket = (await cookies()).get(TICKET_COOKIE)?.value ?? null
+      const view = await loadTicketView(ticket)
+      const sent = view?.email && !view.app ? await sendSignInCode(ticket, challengeDeps()) : null
+      redirect(sent && sent !== "sent" ? `/login/code?error=email_${sent}` : "/login/code")
+    }
     if (error instanceof AuthError) {
       redirect("/login?error=1")
     }
@@ -33,9 +49,12 @@ async function login(formData: FormData) {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string }>
+  searchParams: Promise<{ error?: string; message?: string; google?: string }>
 }) {
-  const { error, message } = await searchParams
+  const { error, message, google } = await searchParams
+  const googleMessage = error ? null : loginMessage(google)
+  // Only where it will work: turned on, tested, and opened at the public address.
+  const { available: googleOn } = await loadGoogleSettings(openedAt(await headers()))
   // Offered after a failed sign-in, and only when there's a mail server to send the new password.
   const mailConfig = error === "1" ? await loadMailConfig() : null
   const canReset = mailConfig !== null && isMailConfigured(mailConfig) && !mailConfig.passwordUnreadable
@@ -60,9 +79,12 @@ export default async function LoginPage({
               <CardDescription className="text-destructive">
                 {error === "locked"
                   ? "Too many failed attempts. Wait 15 minutes, then try again."
+                  : error === "code_expired"
+                  ? "That took too long or had too many wrong tries. Sign in again."
                   : "Invalid email or password."}
               </CardDescription>
             )}
+            {googleMessage && <CardDescription role="alert" className="text-destructive">{googleMessage}</CardDescription>}
             {!error && message === "password-changed" && (
               <CardDescription className="text-emerald-700 dark:text-emerald-400">
                 Password changed. Sign in with your new password.
@@ -101,6 +123,19 @@ export default async function LoginPage({
                 </Link>
               )}
             </form>
+            {googleOn && (
+              <form action={signInWithGoogle} className="mt-4 space-y-4">
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" />
+                  or
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+                <Button type="submit" variant="outline" className="w-full">
+                  <GoogleLogo className="size-4" />
+                  Sign in with Google
+                </Button>
+              </form>
+            )}
           </CardContent>
         </Card>
       </div>

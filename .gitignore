@@ -49,6 +49,9 @@ dev.log
 /prisma/search-index.db-*
 /prisma/*.backup*
 
+# production database copy and exports (real household health data)
+/prod/
+
 # generated prisma client
 /app/generated/
 next-env.d.ts

@@ -112,6 +112,12 @@ describe("completePasswordReset", () => {
     expect(d.setPassword).toHaveBeenCalledWith("u1", "newpass1")
   })
 
+  it("refuses the default password without using up the link", async () => {
+    const d = completeDeps()
+    expect(await completePasswordReset({ token: "tok_abc", next: "changeme", confirm: "changeme" }, "1.1.1.1", d)).toBe("default")
+    expect(d.consumeToken).not.toHaveBeenCalled()
+  })
+
   it("rejects an unknown, used or expired link", async () => {
     const d = completeDeps({ consumeToken: vi.fn(async () => null) })
     expect(await completePasswordReset(good, "1.1.1.1", d)).toBe("invalid")

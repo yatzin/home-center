@@ -1,5 +1,6 @@
 import type { LoginThrottle } from "./login-throttle"
 import { isEmailAddress, normalizeEmail } from "./email-address"
+import { isDefaultPassword } from "./install/default-password"
 import { MIN_PASSWORD_LENGTH } from "./password-change"
 
 // "Forgot password": an emailed one-time link to /reset-password. Kept free of
@@ -110,7 +111,7 @@ export type CompleteDeps = {
   throttle: LoginThrottle
 }
 
-export type CompleteResult = "ok" | "invalid" | "short" | "mismatch" | "throttled"
+export type CompleteResult = "ok" | "invalid" | "short" | "default" | "mismatch" | "throttled"
 
 export async function completePasswordReset(
   input: { token: unknown; next: unknown; confirm: unknown },
@@ -125,6 +126,7 @@ export async function completePasswordReset(
 
   // Checked before the link is used up, so a typo doesn't cost the user their link.
   if (next.length < MIN_PASSWORD_LENGTH) return "short"
+  if (isDefaultPassword(next)) return "default"
   if (next !== confirm) return "mismatch"
 
   const found = token ? await deps.consumeToken(deps.hashToken(token), deps.now()) : null

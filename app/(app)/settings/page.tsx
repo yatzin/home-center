@@ -1,4 +1,16 @@
 import { auth } from "@/auth"
+import { TwoFactorCard } from "@/components/settings/sign-in/two-factor-card"
+import { RememberedComputers } from "@/components/settings/sign-in/remembered-computers"
+import { SignInPolicy } from "@/components/settings/sign-in/sign-in-policy"
+import { GoogleConnection } from "@/components/settings/sign-in/google-connection"
+import { GoogleSetup } from "@/components/settings/sign-in/google-setup"
+import { openedAt } from "@/lib/google/auth"
+import { settingsMessage } from "@/lib/google/results"
+import { googleSettingsView } from "@/lib/google/settings-server"
+import { BROWSER_COOKIE } from "@/lib/known-browser"
+import { listRemembered } from "@/lib/known-browser-server"
+import { mailReady } from "@/lib/two-factor/challenge-server"
+import { loadSignInSettings, loadTwoFactorState } from "@/lib/two-factor/state-server"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
 import { UserManagement } from "@/components/settings/user-management"
@@ -14,7 +26,7 @@ import { LlmSettings } from "@/components/settings/llm-settings"
 import { loadMailConfig, SETTINGS_ID } from "@/lib/notifications/mail-config"
 import { isMailConfigured } from "@/lib/notifications/mailer"
 import { loadLlmConfig, loadLlmStatus } from "@/lib/llm/config"
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { PLACEMENTS, readPlacement } from "@/lib/placement"
 import { PlacementSettings } from "@/components/settings/placement-settings"
 import { assistantShown, isLlmReady, parseExtraBody } from "@/lib/llm/settings-schema"
@@ -40,28 +52,33 @@ import { resolveSection, visibleSections, type SettingsSectionId } from "@/lib/s
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string | string[] }>
+  searchParams: Promise<{ tab?: string | string[]; google?: string | string[] }>
 }) {
   const session = await auth()
   if (!session) redirect("/login")
 
   const isAdmin = session.user.role === "ADMIN"
   const sections = visibleSections(isAdmin)
-  const section = resolveSection((await searchParams).tab, isAdmin)
+  const { tab, google } = await searchParams
+  const section = resolveSection(tab, isAdmin)
+  // How a trip to Google ended.
+  const googleMessage = settingsMessage(google)
   const is = (id: SettingsSectionId) => section.id === id
 
   // Every account reaches Settings: email cadence is a personal preference, so
   // gating the whole page on ADMIN would leave ordinary users unable to turn
   // their own mail off. resolveSection keeps the admin-only sections from
   // non-admins, and only the open section's data is loaded.
-  const [me, users, recipients, mail, storedMail, llm, docs, features, capture, appearance, backup, regional, notify, propertyFilterEnabled, propertyEquipmentCostsEnabled, paperless] = await Promise.all([
+  const [me, users, recipients, mail, storedMail, llm, docs, features, capture, appearance, backup, regional, notify, propertyFilterEnabled, propertyEquipmentCostsEnabled, paperless, signInSection] = await Promise.all([
     prisma.user.findUnique({
       where: { id: session.user.id },
       select: { emailDigest: true, email: true, receivesNotifications: true, notificationRepeat: true },
     }),
     // Only what the table shows: the rows are sent to the browser, so no password hashes.
     is("users")
-      ? prisma.user.findMany({ select: { id: true, name: true, email: true, role: true, mustResetPassword: true }, orderBy: { createdAt: "asc" } })
+      ? prisma.user.findMany({ select: { id: true, name: true, email: true, role: true, mustResetPassword: true, twoFactor: { select: { totpSecretEnc: true, emailEnabled: true } }, google: { select: { userId: true } } }, orderBy: { createdAt: "asc" } })
+          // Only whether it is on: the stored secret stays here.
+          .then((rows) => rows.map(({ twoFactor: t, google: g, ...u }) => ({ ...u, twoFactor: !!t?.totpSecretEnc || !!t?.emailEnabled, google: !!g })))
       : Promise.resolve([]),
     is("notifications") && isAdmin
       ? prisma.user.findMany({
@@ -103,6 +120,17 @@ export default async function SettingsPage({
     is("features") ? loadPropertyFilterEnabled() : Promise.resolve(false),
     is("features") ? loadPropertyEquipmentCostsEnabled() : Promise.resolve(true),
     is("paperless") ? loadPaperlessSettingsView() : Promise.resolve(null),
+    is("sign-in")
+      ? Promise.all([
+          loadTwoFactorState(session.user.id),
+          cookies().then((jar) => listRemembered(session.user.id, jar.get(BROWSER_COOKIE)?.value ?? null)),
+          mailReady(),
+          isAdmin ? loadSignInSettings() : null,
+          isAdmin ? prisma.backupSettings.findUnique({ where: { id: "singleton" }, select: { protection: true } }).then((b) => (b?.protection ?? "NONE") === "NONE") : false,
+          headers().then((h) => googleSettingsView(openedAt(h))),
+          prisma.googleConnection.findUnique({ where: { userId: session.user.id }, select: { email: true } }),
+        ])
+      : Promise.resolve(null),
   ])
   // A signed-in session whose user row is gone — the demo seeder wipes users,
   // so a cookie from before it survives the account it points at. Redirecting
@@ -120,6 +148,11 @@ export default async function SettingsPage({
       </div>
     )
   }
+
+  // The address bar keeps the result, so drop one that has since been acted on.
+  const googleView = signInSection?.[5]
+  const staleGoogle =
+    (google === "tested" && (googleView?.enabled || googleView?.blocks.includes("not-tested"))) || (google === "connected" && !signInSection?.[6])
 
   return (
     <div className="max-w-5xl space-y-6">
@@ -189,6 +222,19 @@ export default async function SettingsPage({
                 }
                 initial={appearance.assistant}
               />
+            </div>
+          )}
+
+          {is("sign-in") && signInSection && (
+            <div className="space-y-6">
+              {googleMessage && !staleGoogle && (
+                <p role="status" className={`rounded-lg border px-4 py-3 text-sm ${googleMessage.good ? "border-emerald-600/40 bg-emerald-600/10" : "border-amber-500/50 bg-amber-500/10"}`}>{googleMessage.text}</p>
+              )}
+              <TwoFactorCard state={signInSection[0]} email={me.email} mailReady={signInSection[2]} backupsUnprotected={signInSection[4]} />
+              <RememberedComputers computers={signInSection[1]} />
+              {(signInSection[5].available || signInSection[6]) && <GoogleConnection email={signInSection[6]?.email ?? null} available={signInSection[5].available} />}
+              {signInSection[3] && <SignInPolicy initial={signInSection[3]} />}
+              {isAdmin && <GoogleSetup view={signInSection[5]} backupsUnprotected={signInSection[4]} />}
             </div>
           )}
 

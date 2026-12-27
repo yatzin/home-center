@@ -3,8 +3,8 @@ import { resolveSection, settingsHref, visibleSections } from "./settings-sectio
 
 describe("settings sections", () => {
   it("shows only personal settings to non-admins", () => {
-    expect(visibleSections(false).map((s) => s.id)).toEqual(["notifications", "appearance"])
-    expect(visibleSections(true).map((s) => s.id)).toEqual(["notifications", "appearance", "features", "categories", "regional", "mail", "assistant", "documents", "paperless", "users", "data"])
+    expect(visibleSections(false).map((s) => s.id)).toEqual(["notifications", "appearance", "sign-in"])
+    expect(visibleSections(true).map((s) => s.id)).toEqual(["notifications", "appearance", "sign-in", "features", "categories", "regional", "mail", "assistant", "documents", "paperless", "users", "data"])
   })
 
   it("opens the requested section, falling back to the first", () => {

@@ -4,6 +4,7 @@ import path from "node:path"
 import { mkdir, readdir, readFile, rename as fsRename, rm, stat, statfs, writeFile } from "node:fs/promises"
 import { encrypt, decrypt } from "../secret-box"
 import { ArchiveReader } from "./archive"
+import type { Secrets } from "./backup"
 import { DB_ENTRY, FILES_PREFIX, SECRETS_ENTRY, type Manifest } from "./format"
 import { safeJoin } from "./paths"
 import { detectProtection, unprotectFile, type UnlockSecret } from "./protect"
@@ -13,7 +14,7 @@ import { checkCompatibility, verifyArchive } from "./verify"
 export type RestorePaths = { dbPath: string; uploadDir: string; restoreDir: string; searchIndexPath: string }
 export type SecretsStatus = "carried" | "same-secret" | "re-enter" | "none"
 export type DryRun =
-  | { ok: true; manifest: Manifest; backupCounts: Record<string, number>; currentCounts: Record<string, number>; secrets: SecretsStatus; warnings: string[] }
+  | { ok: true; manifest: Manifest; backupCounts: Record<string, number>; currentCounts: Record<string, number>; secrets: SecretsStatus; losesTwoFactor: boolean; warnings: string[] }
   | { ok: false; error: string; needs?: "key" | "password" }
 export type RestoreResult = {
   status: "ok" | "failed"
@@ -46,13 +47,41 @@ async function secretsStatus(dbFile: string, manifest: Manifest): Promise<Secret
     const llm = await c.execute(`SELECT apiKeyEnc AS v FROM "LlmSettings"`).catch(() => ({ rows: [] }))
     const paperless = await c.execute(`SELECT apiTokenEnc AS v FROM "PaperlessSettings"`).catch(() => ({ rows: [] }))
     const pushRows = await c.execute(`SELECT pushUrlEnc AS v FROM "NotificationSettings" UNION ALL SELECT pushTokenEnc FROM "NotificationSettings"`).catch(() => ({ rows: [] }))
-    const stored = [...mail.rows, ...llm.rows, ...paperless.rows, ...pushRows.rows].map((r) => r.v as string | null).filter((v): v is string => !!v)
+    const totp = await c.execute(`SELECT totpSecretEnc AS v FROM "TwoFactor"`).catch(() => ({ rows: [] }))
+    const google = await c.execute(`SELECT googleSecretEnc AS v FROM "SignInSettings"`).catch(() => ({ rows: [] }))
+    const stored = [...mail.rows, ...llm.rows, ...paperless.rows, ...pushRows.rows, ...totp.rows, ...google.rows].map((r) => r.v as string | null).filter((v): v is string => !!v)
     if (stored.length === 0) return "none"
     return stored.every((v) => decrypt(v) !== null) ? "same-secret" : "re-enter"
   } finally {
     c.close()
     await releaseDbHandles()
   }
+}
+
+/** Every account id, and whether it has a second step. A database from before two-factor has none. */
+async function twoFactorByUser(dbFile: string): Promise<Map<string, boolean>> {
+  const c = openDb(dbFile)
+  try {
+    const users = new Map((await c.execute(`SELECT id FROM "User"`)).rows.map((r) => [r.id as string, false]))
+    try {
+      for (const r of (await c.execute(`SELECT userId FROM "TwoFactor" WHERE totpSecretEnc IS NOT NULL OR emailEnabled = 1`)).rows) users.set(r.userId as string, true)
+    } catch (e) {
+      if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e
+    }
+    return users
+  } finally {
+    c.close()
+    await releaseDbHandles()
+  }
+}
+
+/** Whether restoring would leave someone who uses two-factor now with only a password. */
+async function wouldLoseTwoFactor(nowDb: string, backupDb: string): Promise<boolean> {
+  const [now, backup] = [await twoFactorByUser(nowDb), await twoFactorByUser(backupDb)]
+  const using = [...now].filter(([, on]) => on).map(([id]) => id)
+  const backupHasAny = [...backup.values()].some(Boolean)
+  // Someone missing from the backup can't sign in at all afterwards, which the restore screen already says.
+  return using.length > 0 && (!backupHasAny || using.some((id) => backup.get(id) === false))
 }
 
 export async function dryRun(i: { archivePath: string; secret: UnlockSecret; paths: RestorePaths; known: string[] }): Promise<DryRun> {
@@ -100,9 +129,10 @@ async function dryRunInner(i: { archivePath: string; secret: UnlockSecret; paths
     await r.close()
   }
   const [backupCounts, currentCounts, secrets] = await Promise.all([modelCounts(check), modelCounts(i.paths.dbPath), secretsStatus(check, v.manifest)])
+  const losesTwoFactor = await wouldLoseTwoFactor(i.paths.dbPath, check)
   await rm(check, { force: true })
   await writeFile(path.join(d.work, "dryrun.json"), JSON.stringify({ archive, createdAt: v.manifest.createdAt }))
-  return { ok: true, manifest: v.manifest, backupCounts, currentCounts, secrets, warnings: v.manifest.warnings }
+  return { ok: true, manifest: v.manifest, backupCounts, currentCounts, secrets, losesTwoFactor, warnings: v.manifest.warnings }
 }
 
 const KEEP = "keep.json"
@@ -170,7 +200,7 @@ export async function stage(i: { paths: RestorePaths; now?: Date }): Promise<voi
       await r.extract(f.path, dest)
     }
     if (manifest.hasSecrets) {
-      const s = JSON.parse(await r.readText(SECRETS_ENTRY)) as { mailPassword: string | null; llmApiKey: string | null; pushUrl?: string | null; pushToken?: string | null; paperlessToken?: string | null }
+      const s = JSON.parse(await r.readText(SECRETS_ENTRY)) as Secrets
       // Re-wrapped under this server's AUTH_SECRET at once, so plaintext never rests on disk.
       await writeFile(path.join(d.staging, "secrets.enc.json"), JSON.stringify({
         mailPasswordEnc: s.mailPassword ? encrypt(s.mailPassword) : null,
@@ -178,6 +208,8 @@ export async function stage(i: { paths: RestorePaths; now?: Date }): Promise<voi
         pushUrlEnc: s.pushUrl ? encrypt(s.pushUrl) : null,
         pushTokenEnc: s.pushToken ? encrypt(s.pushToken) : null,
         paperlessTokenEnc: s.paperlessToken ? encrypt(s.paperlessToken) : null,
+        googleClientSecretEnc: s.googleClientSecret ? encrypt(s.googleClientSecret) : null,
+        totpSecretsEnc: Object.fromEntries(Object.entries(s.totpSecrets ?? {}).map(([userId, secret]) => [userId, encrypt(secret)])),
       }))
     }
   } catch (e) {

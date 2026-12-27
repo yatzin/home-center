@@ -12,7 +12,7 @@ Service history, costs, insurance and reminders for your homes, vehicles, equipm
 
 **[Install in 5 minutes](#get-started)** · [Demos](#see-it-in-action) · [What's new](#whats-new-since-20) · [Features](#features) · [Settings](#settings-reference) · [FAQ](#faq) · [Updating](#updating)
 
-[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE) ![Version 3.3.0](https://img.shields.io/badge/version-3.3.0-informational) ![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-2496ED) ![amd64 and arm64](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-555) ![No cloud](https://img.shields.io/badge/cloud-none-success)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE) ![Version 3.4.0](https://img.shields.io/badge/version-3.4.0-informational) ![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-2496ED) ![amd64 and arm64](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-555) ![No cloud](https://img.shields.io/badge/cloud-none-success)
 [![Docker image build](https://github.com/yatzin/home-center/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/yatzin/home-center/actions/workflows/docker-publish.yml) [![Last commit](https://img.shields.io/github/last-commit/yatzin/home-center)](https://github.com/yatzin/home-center/commits/main)
 
 </div>
@@ -72,7 +72,7 @@ Short walkthroughs recorded on the demo data. Click one to play it.
 | **Documents** | Attachments, Intake for receipts, Paperless-ngx import, printable reports |
 | **Records & export** | Scheduled backups with restore, a full offline export, and a zip of every file on any asset |
 | **Your layout** | A customizable dashboard, 12 themes, regional units and currency, install as an app on a phone |
-| **Security** | Local login, admin and standard users, sign-in throttling, encrypted secrets |
+| **Security** | Local login with optional two-factor and Google sign-in, admin and standard users, sign-in throttling, encrypted secrets |
 
 ### Your dashboard, arranged your way
 
@@ -281,7 +281,7 @@ services:
       MAX_UPLOAD_BYTES: "26214400"
       ADMIN_NAME: "Admin"
       ADMIN_EMAIL: "your@email.com"
-      ADMIN_PASSWORD: "changeme"
+      ADMIN_PASSWORD: ""         # blank = changeme; you change it at first sign-in
       # TZ: "America/Chicago"    # clock for backup and sync schedules
     restart: unless-stopped
     healthcheck:
@@ -298,9 +298,9 @@ Update both volume paths to folders on your host (remove the `/backups` line if 
 
 | Variable | Required? | What to put |
 |---|---|---|
-| `AUTH_SECRET` | **Yes** | A random secret: `openssl rand -base64 32`. Without it, logins won't work. |
+| `AUTH_SECRET` | **Yes** | A random secret: `openssl rand -base64 32`. A new install won't start without your own. |
 | `AUTH_URL` | No | The address you'll browse to, e.g. `http://192.168.1.50:3000`. Leave blank to auto-detect it. |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | No | Your login, used once on first boot to create the admin account and ignored after that. If you remove `ADMIN_PASSWORD`, the password is `changeme` and you must change it on first login. Without `ADMIN_EMAIL`, the email is `admin@localhost`. |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | No | Your login, used once on first boot to create the admin account and ignored after that. If `ADMIN_PASSWORD` is blank or missing, the password is `changeme`. You must change `changeme` when you first sign in, even if you set it here yourself. Without `ADMIN_EMAIL`, the email is `admin@localhost`. |
 | `NOTIFY_INTERVAL_MINUTES` | No | How often to check for due maintenance and expiring warranties. Defaults to `360` (6 hours). Set `0` to turn reminders off. An admin can override it under Settings → Notifications (minimum 5), no restart needed. |
 | `SMTP_HOST` | No | Your mail server, e.g. `smtp.gmail.com`. **Leave blank and no email is ever sent.** The in-app bell still works. |
 | `TZ` | No | Your time zone, e.g. `America/Chicago`. Backup and Paperless schedules run on the server's local time, which in a container is UTC unless you set this. |
@@ -317,7 +317,7 @@ docker compose up -d
 
 The container sets up its database and admin account automatically on first boot.
 
-**5. Log in** at `http://<your-server-ip>:3000/login` with the admin email/password from step 3. If you later forget the password, set a **Public URL** and a mail server under Settings → Mail server and the login page can send a reset email.
+**5. Log in** at `http://<your-server-ip>:3000/login` with the admin email/password from step 3. Do this right after the first start: until you change it, anyone on your network who tries `changeme` could take the admin account. If you later forget the password, set a **Public URL** and a mail server under Settings → Mail server and the login page can send a reset email.
 
 > **Keep it off the open internet.** HomeCenter holds your household's records, and optionally your family's health records, behind a single login. It serves plain HTTP on port 3000 and has no built-in HTTPS. Don't forward that port from your router or publish it to the web. For access away from home, use a VPN to your home network (WireGuard, Tailscale or your router's own). If you must publish it, put it behind a reverse proxy that adds HTTPS, set `AUTH_URL` to the public address, and use a long admin password.
 
@@ -328,8 +328,8 @@ Only `AUTH_SECRET` is required. A value set in the app's Settings wins over the 
 | Variable | Default | What it does |
 |---|---|---|
 | `DATABASE_URL` | `file:/data/homecenter.db` in the compose file | Where the SQLite database lives. |
-| `AUTH_SECRET` | none, required | Signs sessions and encrypts stored secrets. Changing it logs everyone out and means re-entering the mail, AI, push and Paperless secrets (protected backups carry them). |
-| `AUTH_URL` | auto-detected | The address you browse to. |
+| `AUTH_SECRET` | none, required | Signs sessions and encrypts stored secrets. Changing it logs everyone out and means re-entering the mail, AI, push, Paperless and Google secrets and setting up authenticator apps again (protected backups carry them). If you use two-factor, have a recovery code ready first: app and email codes may not work until you restore a protected backup or set them up again. If you protect backups with a password, set that again too: those backups fail until you do. |
+| `AUTH_URL` | auto-detected | The address you browse to. If you use Google sign-in, it has to match the public address in Settings, or be empty. |
 | `MAX_UPLOAD_BYTES` | `26214400` (25 MiB) | Largest single upload. |
 | `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `Admin` / `admin@localhost` / `changeme` | First-boot admin account only. |
 | `NOTIFY_INTERVAL_MINUTES` | `360` | Reminder check interval. `0` turns it off. |
@@ -557,13 +557,14 @@ Switching models re-processes your documents in the background.
 |---|---|---|
 | **Notifications** | Everyone, plus admin controls | Your email digest (off, as soon as possible, daily, weekly) and repeat preference. Admins pick who gets notifications, override the check interval (minimum 5 minutes), turn on debug logging and set up push (Discord, ntfy, Telegram, JSON). |
 | **Appearance** | Everyone, per device | Where the assistant button and Intake sit. Themes are in the top bar. |
+| **Sign-in** | Everyone, plus admin rules | Two-factor for your own account (authenticator app, email codes, recovery codes), the computers that remember you, and your own Google account once an admin turns that on. Admins choose who has to use two-factor and how long a computer is remembered, and set up Google sign-in. |
 | **Features** | Admin | Turn Health, Rooms, the Equipment tab, equipment in property costs and the **property filter** on or off. The property filter adds a header dropdown (per device) that scopes lists, cards, totals, reports, notifications, search and the assistant to one property. It is off by default. |
 | **Regional** | Admin | Currency (ISO 4217), distance unit, area unit, date format and 12 or 24-hour time. Applied to screens, reports, notifications, the assistant, receipt capture and search. |
 | **Mail server** | Admin | SMTP host, port, login, From address and digest hour, a **Public URL** (used in links and password-reset emails) and a **Send test email** button. |
 | **Assistant** | Admin | Turn it on or hide it, base URL, API key, model, temperature, token limit, system prompt, time limit, tool rounds, extra request JSON, and whether it may read documents and health documents. A test page checks the model. |
 | **Documents & search** | Admin | Indexing, OCR, search by meaning with a model picker, and the receipt parser (built-in or a local AI model). |
 | **Paperless-ngx** | Admin | Turn it on, server URL and API token, who can import, a daily or weekly check, and **Check now**. |
-| **Users** | Admin | Add and remove users, set admin or standard. |
+| **Users** | Admin | Add and remove users, set admin or standard, reset a password or two-factor, disconnect a Google account. |
 | **Data & backups** | Admin | Back up now, schedule, keep count, folder, protection, verify, restore with dry run, offline export and the backup list. |
 
 ![Regional settings](docs/screenshots/28-settings-regional.png)
@@ -590,13 +591,13 @@ Settings → Data & backups. **Back up now** makes a verified backup; a daily or
 
 Each backup is one file holding the database and every uploaded file. Protection is optional: none, a **recovery key** (the server can't open its own backups), or a **password zip** (opens in 7-Zip, WinRAR or Keka). From the command line: `npm run backup` and `npm run backup:verify -- <file>`.
 
-Keep your `AUTH_SECRET`: an unprotected backup restored under a different one asks you to re-enter the mail password, AI key and push URL. Protected backups carry them.
+Keep your `AUTH_SECRET`: an unprotected backup restored under a different one asks you to re-enter the mail password, AI key, push URL and Google client secret, and authenticator codes stop working until they are set up again (recovery codes still work). Protected backups carry all of these. Restoring a backup from before you set up two-factor turns it off until you set it up again; the restore screen warns you first.
 
 **Restoring** is done in the app (Settings → Data), or from the command line when the app won't start: stop HomeCenter, then `npm run restore -- <file>` (`--dry-run` to only look). The command line swaps the data in right away. The next start upgrades the database if the backup is older and finishes the restore (everyone is signed out, carried secrets are put back); in Docker that start is the container restarting. `npm start` outside Docker does not run `prisma migrate deploy`, so run `npx prisma migrate deploy` before starting if the backup came from an older version. A restore made in the app waits for a restart; `npm run restore -- --cancel` (or **Cancel staged restore** in Settings → Data) takes it back. In Docker, `docker compose run --rm --no-deps --user nextjs --entrypoint npm homecenter run restore -- /data/backups/<file> --yes` runs it in a fresh container.
 
 ### Can I reach it from outside my home?
 
-Not safely by opening a port. HomeCenter has no built-in HTTPS and its login is the only protection, so don't expose port 3000 to the internet. Use a VPN into your home network instead, or put the app behind a reverse proxy that adds HTTPS and set `AUTH_URL` to the public address.
+Not safely by opening a port. HomeCenter has no built-in HTTPS and its login is the only protection, so don't expose port 3000 to the internet. Use a VPN into your home network instead, or put the app behind a reverse proxy that adds HTTPS and set `AUTH_URL` to the public address. In both cases a domain name with HTTPS also lets you use [Google sign-in](#can-i-sign-in-with-google).
 
 ### Will it run on my NAS?
 
@@ -606,9 +607,46 @@ Images are built for amd64 and arm64, so it runs on Synology, Unraid and other D
 
 Yes. An admin adds users under Settings → Users as admin or standard. Everyone sees the same household records. Admins also manage users, features, regional settings, mail, the assistant, Paperless-ngx and backups, and each person chooses their own email reminders.
 
+### Can I use two-factor sign-in?
+
+Yes, and it's off until you turn it on. Each person sets up their own under **Settings → Sign-in**:
+
+- **Authenticator app:** a code from an app on your phone. It needs no internet or mail server.
+- **Email codes:** a code sent to your account's address, once the mail server is set up. This is the weaker choice: anyone who can read your email can get the code, and can reset your password too. If you turn on both, either one works.
+- **Recovery codes:** ten codes shown once when you turn on your first method. Each works once, for when you've lost your phone or can't get email. Save them somewhere other than your phone.
+
+Tick **Remember this computer** when signing in and that browser asks only for your password from then on, for 90 days since you last used it. Admins can change that to 30 days, forever or a number of their own. Changing your password, or choosing **Remove** in Settings, makes it ask again.
+
+Admins can also require two-factor for admins or for everyone. Anyone without it is asked to set it up before they can do anything else.
+
+**Locked out?** An admin can reset another person's two-factor under Settings → Users. If the only admin is locked out, run this on the server, then sign in with just the password:
+
+```bash
+docker compose exec --user nextjs homecenter npm run two-factor:reset -- you@example.com
+```
+
+### Can I sign in with Google?
+
+Yes, as an extra way in next to your password. It's off until an admin sets it up under **Settings → Sign-in**, which has step-by-step instructions, a test, and the reason when something is in the way.
+
+You need:
+
+- **A domain name with HTTPS** for HomeCenter, such as `https://home.example.com`. Google refuses IP addresses, plain HTTP and names that only exist on your network, such as `nas.local`. The address doesn't have to be open to the internet: only your own browser has to reach it, so a VPN works. Enter it under Settings → Mail server → **Public address**.
+- **Your own Google client**, which is free. The instructions in Settings show each step and what to copy. You get a client ID and a client secret, and give Google one address: your public address followed by `/api/auth/callback/google`.
+
+Then press **Test with Google**, and turn it on. If you change the address, client ID or secret later, Google sign-in stops until you test again. Passwords keep working throughout.
+
+**Connecting:** each person connects their own Google account under Settings → Sign-in, with their password. HomeCenter never matches people by email address and never creates accounts from Google. The Google button appears under the password form only at your public address.
+
+**Two-factor:** signing in with Google skips HomeCenter's code, so turn on 2-Step Verification in your Google account.
+
+**Disconnecting** signs you out everywhere. An admin can disconnect someone else under Settings → Users. An admin's password reset, or resetting a password by email, disconnects Google too; changing your own password doesn't.
+
+**Moving or restoring:** a protected backup carries the client secret. After restoring at a different address, add that address at Google and test again.
+
 ### How is health data protected?
 
-It stays in the database on your server, behind HomeCenter's login with sign-in throttling. The database file itself isn't encrypted, so protect the data folder like any other private files. The assistant can't read health documents unless an admin allows it, and you can hide the Health section entirely.
+It stays in the database on your server, behind HomeCenter's login. After 10 wrong passwords for an email, or 30 from one address, sign-in pauses for 15 minutes. A browser you've signed in on before has its own count, so someone else's guesses don't lock you out. The database file itself isn't encrypted, so protect the data folder like any other private files. The assistant can't read health documents unless an admin allows it, and you can hide the Health section entirely.
 
 ### Can I install it as an app?
 
@@ -623,6 +661,8 @@ docker compose pull && docker compose up -d
 ```
 
 In Portainer: **Pull and redeploy**. Take a backup first (Settings → Data & backups → **Back up now**).
+
+If you copy a newer `docker-compose.yml`, keep your own `AUTH_SECRET`: the sample leaves it blank. If you see a red banner about a published signing key, your install uses the value an older sample shipped with. Follow the steps in the banner to replace it.
 
 ## Local development
 

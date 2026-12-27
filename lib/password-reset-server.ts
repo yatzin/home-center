@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "crypto"
 import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
+import { forgetComputers } from "@/lib/known-browser-server"
 import { createLoginThrottle } from "@/lib/login-throttle"
 import { storedEmail } from "@/lib/user-email-server"
 import { loadMailConfig } from "@/lib/notifications/mail-config"
@@ -63,6 +64,9 @@ export const completeDeps: CompleteDeps = {
       // The version bump signs the account out everywhere.
       prisma.user.update({ where: { id: userId }, data: { passwordHash, mustResetPassword: false, sessionVersion: { increment: 1 } } }),
       prisma.passwordResetToken.deleteMany({ where: { userId } }),
+      forgetComputers(userId),
+      // This is how someone takes an account back, so a Google account a stranger connected must not survive it.
+      prisma.googleConnection.deleteMany({ where: { userId } }),
     ])
   },
   now: () => new Date(),

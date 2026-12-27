@@ -13,10 +13,8 @@ import { hasPending } from "@/lib/backup/restore"
 // Excluded from proxy.ts so a multi-GB body isn't buffered or truncated; auth is checked here.
 // The body streams straight to disk. The client never names the file: the id is made here.
 export async function POST(request: NextRequest) {
-  const { session, denied } = await adminRoute()
+  const { denied } = await adminRoute()
   if (denied) return denied
-  // The proxy's forced password change doesn't run for this route, so it is repeated here.
-  if (session.user.mustResetPassword) return NextResponse.json({ error: "Change your password first." }, { status: 403 })
   if (!request.body) return NextResponse.json({ error: "No file" }, { status: 400 })
   if (isJobRunning()) return NextResponse.json({ error: "Wait for the running backup or export to finish." }, { status: 409 })
   const root = restoreDir()

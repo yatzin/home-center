@@ -1,6 +1,26 @@
 import type { FieldHelpMap } from "./types"
 
 export const SETTINGS_HELP: FieldHelpMap = {
+  "signin.require": {
+    title: "Require two-factor for",
+    what: "Who has to enter a code as well as their password. Anyone covered who hasn't set it up is asked to before they can do anything else.",
+    use: "Set it up on your own account first. If someone gets stuck, reset their two-factor under Settings → Users.",
+  },
+  "signin.remember": {
+    title: "Remember a computer for",
+    what: "How long \"Remember this computer\" skips the code. The password is always asked for.",
+    use: "A shorter time also applies to computers already remembered.",
+  },
+  "signin.google-id": {
+    title: "Client ID",
+    what: "Names your HomeCenter to Google. It isn't a secret, and ends in .apps.googleusercontent.com.",
+    use: "At Google Auth Platform, open Clients and click your client to see it again.",
+  },
+  "signin.google-secret": {
+    title: "Client secret",
+    what: "Proves to Google that a request really comes from your HomeCenter. It's stored encrypted and never shown again here.",
+    use: "Google shows it once. If you lost it, open the client at Google and click Add secret, then save the new one here and test again.",
+  },
   // Settings → Categories
   "categories.spending": {
     title: "Spending categories",

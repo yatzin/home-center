@@ -1,4 +1,4 @@
-// Extends next-auth types to include role and mustResetPassword on the session
+// Extends next-auth types to include role and the forced steps on the session
 import type { DefaultSession } from "next-auth"
 
 declare module "next-auth" {
@@ -7,6 +7,7 @@ declare module "next-auth" {
       id: string
       role: string
       mustResetPassword: boolean
+      mustSetUpTwoFactor: boolean
     }
   }
 }

@@ -48,6 +48,14 @@ const emptyIfMissing = (e: unknown) => {
   throw e
 }
 
+/** User id to authenticator secret. One that can't be read is left out: there is nothing to carry. */
+export function readableTotp(rows: { userId: string; enc: string }[]): Record<string, string> {
+  return Object.fromEntries(rows.flatMap((r) => {
+    const secret = decrypt(r.enc)
+    return secret ? [[r.userId, secret]] : []
+  }))
+}
+
 export async function readRawSecrets(dbPath: string): Promise<Secrets> {
   const c = openDb(dbPath)
   try {
@@ -55,12 +63,16 @@ export async function readRawSecrets(dbPath: string): Promise<Secrets> {
     const llm = await c.execute(`SELECT apiKeyEnc FROM "LlmSettings" WHERE id = 'singleton'`).catch(emptyIfMissing)
     const push = await c.execute(`SELECT pushUrlEnc, pushTokenEnc FROM "NotificationSettings" WHERE id = 'singleton'`).catch(emptyIfMissing)
     const paperless = await c.execute(`SELECT apiTokenEnc FROM "PaperlessSettings" WHERE id = 'singleton'`).catch(emptyIfMissing)
+    // A database from before Google sign-in has the table without the column.
+    const google = await c.execute(`SELECT googleSecretEnc FROM "SignInSettings" WHERE id = 'singleton'`).catch((e) => (/no such column/i.test(String(e)) ? { rows: [] } : emptyIfMissing(e)))
+    const totp = await c.execute(`SELECT userId, totpSecretEnc AS enc FROM "TwoFactor" WHERE totpSecretEnc IS NOT NULL`).catch(emptyIfMissing)
     const m = mail.rows[0]?.passwordEnc as string | undefined
     const k = llm.rows[0]?.apiKeyEnc as string | undefined
     const pu = push.rows[0]?.pushUrlEnc as string | undefined
     const pt = push.rows[0]?.pushTokenEnc as string | undefined
     const pl = paperless.rows[0]?.apiTokenEnc as string | undefined
-    return { mailPassword: m ? decrypt(m) : null, llmApiKey: k ? decrypt(k) : null, pushUrl: pu ? decrypt(pu) : null, pushToken: pt ? decrypt(pt) : null, paperlessToken: pl ? decrypt(pl) : null }
+    const g = google.rows[0]?.googleSecretEnc as string | undefined
+    return { mailPassword: m ? decrypt(m) : null, llmApiKey: k ? decrypt(k) : null, pushUrl: pu ? decrypt(pu) : null, pushToken: pt ? decrypt(pt) : null, paperlessToken: pl ? decrypt(pl) : null, googleClientSecret: g ? decrypt(g) : null, totpSecrets: readableTotp(totp.rows.map((r) => ({ userId: r.userId as string, enc: r.enc as string }))) }
   } finally {
     c.close()
   }

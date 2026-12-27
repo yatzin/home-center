@@ -15,10 +15,14 @@ const VERSION = "v1"
 // would have to be stored alongside anyway.
 const SALT = "homecenter.secret-box"
 
+// scrypt is slow on purpose, and the admin banner checks several values per page.
+let cached: { secret: string; key: Buffer } | null = null
+
 function key() {
   const secret = process.env.AUTH_SECRET
   if (!secret) throw new Error("AUTH_SECRET is not set — cannot encrypt stored secrets")
-  return scryptSync(secret, SALT, 32)
+  if (cached?.secret !== secret) cached = { secret, key: scryptSync(secret, SALT, 32) }
+  return cached.key
 }
 
 export function encrypt(plaintext: string): string {

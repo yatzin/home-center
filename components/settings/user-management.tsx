@@ -13,13 +13,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form"
 import { Badge } from "@/components/ui/badge"
 import { FieldHelp } from "@/components/ui/field-help"
-import { createUser, updateUserRole, resetUserPassword, deleteUser, updateSelf, changeOwnPassword } from "@/lib/actions/users"
+import { createUser, updateUserRole, resetUserPassword, deleteUser, resetUserTwoFactor, updateSelf, changeOwnPassword } from "@/lib/actions/users"
+import { disconnectUserGoogle } from "@/lib/actions/google"
+import { confirmNewEmail } from "@/lib/actions/two-factor"
+import { Label } from "@/components/ui/label"
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-change"
 import { nameText } from "@/lib/input-limits"
 import { showServerError } from "@/components/forms/server-errors"
 import type { User as PrismaUser } from "@/app/generated/prisma/client"
 
-type User = Pick<PrismaUser, "id" | "name" | "email" | "role" | "mustResetPassword">
+type User = Pick<PrismaUser, "id" | "name" | "email" | "role" | "mustResetPassword"> & { twoFactor: boolean; google: boolean }
 
 const roleLabel: Record<string, string> = { ADMIN: "Admin", USER: "User" }
 
@@ -36,10 +39,24 @@ export function UserManagement({ users, currentUserId }: { users: User[]; curren
   }
 
   async function handleResetPassword(id: string, name: string) {
-    if (!confirm(`Reset password for ${name}? They will need to set a new password on next login.`)) return
+    if (!confirm(`Reset password for ${name}? They will need to set a new password on next login, and connect their Google account again if they use one.`)) return
     const result = await resetUserPassword(id)
     if (result?.error) { toast.error(result.error); return }
     setTempPassword({ name, password: result.tempPassword! })
+  }
+
+  async function handleResetTwoFactor(id: string, name: string) {
+    if (!confirm(`Turn off two-factor for ${name}? They will sign in with just their password until they set it up again.`)) return
+    const result = await resetUserTwoFactor(id)
+    if (result?.error) toast.error(result.error)
+    else toast.success(`Two-factor is off for ${name}.`)
+  }
+
+  async function handleDisconnectGoogle(id: string, name: string) {
+    if (!confirm(`Disconnect ${name}'s Google account? This signs them out everywhere. They can still sign in with their password.`)) return
+    const result = await disconnectUserGoogle(id)
+    if ("error" in result) toast.error(result.error)
+    else toast.success("Google account disconnected.")
   }
 
   async function handleDelete(id: string, name: string) {
@@ -75,6 +92,8 @@ export function UserManagement({ users, currentUserId }: { users: User[]; curren
                   <span className="inline-block max-w-40 truncate align-bottom sm:max-w-64" title={u.name}>{u.name}</span>
                   {u.id === currentUserId && <Badge variant="outline" className="ml-2 text-xs">You</Badge>}
                   {u.mustResetPassword && <Badge variant="secondary" className="ml-2 text-xs">Must reset pw</Badge>}
+                  {u.twoFactor && <Badge variant="outline" className="ml-2 text-xs">Two-factor</Badge>}
+                  {u.google && <Badge variant="outline" className="ml-2 text-xs">Google</Badge>}
                 </td>
                 <td className="max-w-64 truncate px-4 py-3 text-muted-foreground hidden sm:table-cell" title={u.email}>{u.email}</td>
                 <td className="px-4 py-3">
@@ -102,6 +121,8 @@ export function UserManagement({ users, currentUserId }: { users: User[]; curren
                     ) : (
                       <>
                         <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => handleResetPassword(u.id, u.name)}>Reset pw</Button>
+                        {u.twoFactor && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => handleResetTwoFactor(u.id, u.name)}>Reset 2FA</Button>}
+                        {u.google && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => handleDisconnectGoogle(u.id, u.name)}>Disconnect Google</Button>}
                         <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleDelete(u.id, u.name)}>Delete</Button>
                       </>
                     )}
@@ -228,6 +249,7 @@ function EditSelfDialog({ user, onClose }: { user: User; onClose: () => void }) 
     resolver: zodResolver(editSelfSchema),
     defaultValues: { name: user.name, email: user.email, currentPassword: "" },
   })
+  const [confirming, setConfirming] = useState<string | null>(null)
   const emailChanged = useWatch({ control: form.control, name: "email" }) !== user.email
 
   async function onSubmit(values: z.infer<typeof editSelfSchema>) {
@@ -236,9 +258,12 @@ function EditSelfDialog({ user, onClose }: { user: User; onClose: () => void }) 
       showServerError(form, result.error)
       return
     }
+    if (result.confirmEmail) return setConfirming(values.email)
     toast.success("Profile updated.")
     onClose()
   }
+
+  if (confirming) return <ConfirmEmailDialog email={confirming} onClose={onClose} />
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
@@ -265,6 +290,43 @@ function EditSelfDialog({ user, onClose }: { user: User; onClose: () => void }) 
             </DialogFooter>
           </form>
         </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** With email codes on, a new address counts only after a code sent to it comes back. */
+function ConfirmEmailDialog({ email, onClose }: { email: string; onClose: () => void }) {
+  const [code, setCode] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setPending(true)
+    const result = await confirmNewEmail(code)
+    setPending(false)
+    if ("error" in result) return setError(result.error)
+    toast.success("Email changed.")
+    onClose()
+  }
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader><DialogTitle>Confirm your new email</DialogTitle></DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-sm text-muted-foreground">Enter the 6-digit code sent to {email}. Your current email stays until you do.</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="new-email-code">Code</Label>
+            <Input id="new-email-code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} autoFocus required />
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={pending}>{pending ? "Checking…" : "Confirm"}</Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   )

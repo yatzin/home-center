@@ -18,7 +18,7 @@ import { recoveryKitText } from "./recovery-kit"
 
 type Mode = "NONE" | "KEY" | "PASSWORD"
 const OPTIONS: { mode: Mode; icon: React.ElementType; title: string; body: string }[] = [
-  { mode: "NONE", icon: ShieldOff, title: "No protection", body: "Plain zip. Opens anywhere. Anyone who gets the file can read it." },
+  { mode: "NONE", icon: ShieldOff, title: "No protection", body: "Plain zip. Opens anywhere. Anyone who gets the file can read it. Doesn't carry saved passwords and keys to a server with a different AUTH_SECRET." },
   { mode: "KEY", icon: KeyRound, title: "Recovery key", body: "You keep a key file. The server can make backups but can't open them. Strongest." },
   { mode: "PASSWORD", icon: Lock, title: "Password zip", body: "Opens in 7-Zip, WinRAR or Keka with your password. The server stores the password to make scheduled backups." },
 ]

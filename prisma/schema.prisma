@@ -229,6 +229,126 @@ model User {
   attachments    Attachment[]
   inboxItems     InboxItem[]
   passwordResets PasswordResetToken[]
+  browsers       UserBrowser[]
+  twoFactor      TwoFactor?
+  recoveryCodes  RecoveryCode[]
+  signInTickets  SignInTicket[]
+  emailCodes     EmailCode[]
+  google         GoogleConnection?
+}
+
+/// How someone proves it's them after their password. No row, or neither method on,
+/// means the password is enough.
+model TwoFactor {
+  userId         String   @id
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// AES-256-GCM, keyed from AUTH_SECRET — see lib/secret-box.ts. Set means the app is on.
+  totpSecretEnc  String?
+  /// The last 30-second step used, so a code works once.
+  totpLastStep   Int?
+  /// Being set up; doesn't count until a code from it is confirmed.
+  pendingTotpEnc String?
+  emailEnabled   Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+}
+
+/// SHA-256 only. Not keyed by AUTH_SECRET, so these work after it changes.
+model RecoveryCode {
+  id       String    @id @default(cuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String
+  usedAt   DateTime?
+
+  @@unique([userId, codeHash])
+}
+
+/// A correct password that still needs a code. Never a session by itself.
+model SignInTicket {
+  id                 String    @id @default(cuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash          String    @unique
+  /// The account's sessionVersion when the password was checked; a later password change kills the ticket.
+  sessionVersion     Int
+  failures           Int       @default(0)
+  emailCodeHash      String?
+  emailCodeExpiresAt DateTime?
+  expiresAt          DateTime
+
+  @@index([userId])
+}
+
+enum EmailCodePurpose {
+  ENABLE
+  CHANGE_EMAIL
+}
+
+/// Proves someone reads an address, before it is used for codes or becomes their sign-in email.
+model EmailCode {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   EmailCodePurpose
+  email     String
+  codeHash  String
+  failures  Int              @default(0)
+  expiresAt DateTime
+
+  @@unique([userId, purpose])
+}
+
+enum TwoFactorRule {
+  NOBODY
+  ADMINS
+  EVERYONE
+}
+
+/// Household sign-in rules (Settings → Sign-in). No row means the defaults.
+model SignInSettings {
+  id               String        @id @default("singleton")
+  requireTwoFactor TwoFactorRule @default(NOBODY)
+  /// Days since last use that a remembered computer skips the code; 0 means forever.
+  rememberDays     Int           @default(90)
+  /// Sign in with Google. Works only while on AND googleTested matches the current address, ID and secret.
+  googleEnabled    Boolean       @default(false)
+  googleClientId   String?
+  /// AES-256-GCM, keyed from AUTH_SECRET — see lib/secret-box.ts.
+  googleSecretEnc  String?
+  /// Fingerprint of the setup that last passed a test — see lib/google/availability.ts.
+  googleTested     String?
+  updatedAt        DateTime      @updatedAt
+}
+
+/// The one Google account a person signs in with, connected by them. Matched by
+/// googleId only: an email address can change hands.
+model GoogleConnection {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Google's permanent account ID (the "sub" claim).
+  googleId    String   @unique
+  /// Shown to its owner, never used to find an account.
+  email       String
+  connectedAt DateTime @default(now())
+}
+
+/// A browser this person has signed in on. Its failed sign-ins are counted apart
+/// from everyone else's, so a stranger can't lock them out. Only the SHA-256 of
+/// the cookie is stored. One browser has a row per person who uses it.
+model UserBrowser {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String
+  /// "Chrome on Windows"; never the raw user agent.
+  label        String?
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime  @default(now())
+  /// Set when they ticked "Remember this computer": it skips the code, never the password.
+  rememberedAt DateTime?
+
+  @@unique([tokenHash, userId])
+  @@index([userId])
 }
 
 /// A one-time "forgot password" link. Only the SHA-256 of the token is stored, so
