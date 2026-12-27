@@ -26,6 +26,7 @@
   },
   "overrides": {
     "effect": "^3.22.5",
+    "mysql2": "^3.25.0",
     "nodemailer": "$nodemailer"
   },
   "dependencies": {
