@@ -49,6 +49,13 @@ export function GoogleGuide({ redirectUri }: { redirectUri: string | null }) {
           address from here to Google, and two values from Google to here.
         </p>
         <p>HomeCenter needs a domain name with HTTPS, but it doesn&apos;t have to be open to the internet. Your browser has to reach that address; Google doesn&apos;t.</p>
+        <div className="space-y-1.5">
+          <p>
+            <G>Using a reverse proxy?</G> Google sign-in sends larger response headers than the rest of HomeCenter, and some proxies refuse them. If a Google button leads to “Something went
+            wrong” or a 502 error and HomeCenter&apos;s log shows nothing, raise the proxy&apos;s response header limit. For nginx, and proxies built on it, add this and reload:
+          </p>
+          <pre className="overflow-x-auto rounded-lg border bg-muted/40 px-3 py-2 text-xs text-foreground">{"proxy_buffer_size 16k;\nproxy_buffers 8 16k;"}</pre>
+        </div>
         <ol className="list-decimal space-y-4 pl-5">
           <Step title="Open Google's sign-in setup">
             <p>Go to <Out to="overview">Google Auth Platform</Out> and sign in with the Google account that should own this setup.</p>
@@ -97,13 +104,40 @@ export function GoogleGuide({ redirectUri }: { redirectUri: string | null }) {
           </Step>
         </ol>
         <div className="space-y-2 border-t pt-4">
+          <p className="font-medium text-foreground">Optional: publish your app</p>
+          <p>
+            Google marks a new app as <G>Testing</G> and may suggest publishing it, which changes that to <G>In production</G>. You can usually leave it. A testing app is normally limited to
+            people on a list of test users, but Google makes an exception for apps that only ask for a name, email address and profile, and HomeCenter is one of those.
+          </p>
+          <p>Publish if Google turns someone away with <G>access_denied</G> and you don&apos;t want to keep a list of test users. It doesn&apos;t let anyone new into HomeCenter: people still have to connect their Google account here first.</p>
+          <ol className="list-decimal space-y-1.5 pl-5">
+            <li>
+              Open <Out to="branding">Branding</Out> and fill in these, then <G>Save</G>:
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li><G>Application home page</G>: a page on your own domain.</li>
+                <li>
+                  <G>Application privacy policy link</G>: a page on the same domain. A short one will do: HomeCenter keeps the email address and account ID of the Google account you connect, on your own
+                  server, only to sign you in, and shares them with nobody.
+                </li>
+                <li><G>Authorized domains</G>: your main domain, such as <code>example.com</code> for <code>home.example.com</code>.</li>
+                <li><G>Developer contact information</G>: your own address.</li>
+              </ul>
+            </li>
+            <li>Open <Out to="audience">Audience</Out>, click <G>Publish app</G> and confirm. It should then say <G>In production</G>.</li>
+          </ol>
+          <p>
+            HomeCenter has no home page or privacy policy of its own to link to, so you need to put those two pages up yourself. You don&apos;t need Google to verify your branding. Without that,
+            Google shows your domain instead of the app&apos;s name when people sign in. If you do want it verified, both pages have to be open to the public, and the home page can&apos;t be just a sign-in page.
+          </p>
+        </div>
+        <div className="space-y-2 border-t pt-4">
           <p className="font-medium text-foreground">If Google shows an error</p>
           <p>Several of Google&apos;s error pages have the same heading, so look for the short code after “Error”.</p>
           <ul className="list-disc space-y-1.5 pl-5">
             <li><G>redirect_uri_mismatch</G>: the address at Google isn&apos;t exactly the one in step 4. After you fix it, Google can take from 5 minutes to a few hours to notice.</li>
             <li><G>invalid_client</G>: the client ID is wrong, or the client was deleted at Google.</li>
             <li>
-              <G>access_denied</G>, or only some people get in: open <Out to="audience">Audience</Out> and add their Google addresses under <G>Test users</G>, or click <G>Publish app</G>.
+              <G>access_denied</G>, or only some people get in: open <Out to="audience">Audience</Out> and add their Google addresses under <G>Test users</G>, or publish your app as described above.
               Most setups need neither, because HomeCenter only asks for a name and email address.
             </li>
           </ul>

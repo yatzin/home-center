@@ -5,6 +5,7 @@ import { NextRequest } from "next/server"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { createMigratedDb, tempDir } from "@/lib/backup/test-support"
 import { totpCode, totpStep } from "@/lib/two-factor/totp"
+import { INTENT_COOKIE } from "./intent"
 
 // The whole trip through the real Auth.js handlers. Only Google is a stand-in.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 })
@@ -149,6 +150,18 @@ describe("leaving for Google", () => {
     Object.assign(at, { host: "192.168.1.5:3000", proto: "http" })
     for (const want of [{ purpose: "sign-in" }, { purpose: "test", userId: "admin" }] as const) expect(await G.startGoogle(want)).toEqual({ problem: "unavailable" })
     expect(google.calls).toBe(0)
+  })
+
+  // nginx and the proxies built on it answer 502 when a reply's headers pass 4096 bytes by default.
+  it("keeps its cookies small enough for a reverse proxy", async () => {
+    const name = "Alexandria Montgomery-Featherstonehaugh"
+    await prisma.user.update({ where: { id: "admin" }, data: { id: "cmj0a1b2c3d4e5f6g7h8i9j0k", name, email: "admin@x.com" } })
+    await signIn("admin")
+    await start({ purpose: "test", userId: "cmj0a1b2c3d4e5f6g7h8i9j0k" })
+    expect([...jar.keys()].sort()).toEqual(expect.arrayContaining([INTENT_COOKIE, SESSION, "__Secure-authjs.pkce.code_verifier", "__Secure-authjs.state"]))
+    // Each as "Set-Cookie: name=value" and its attributes; about 850 bytes of other headers go with them.
+    const bytes = [...jar].filter(([k]) => /session|pkce|state|hc_google/.test(k)).reduce((n, [k, v]) => n + k.length + v.length + 100, 0)
+    expect(bytes).toBeLessThan(3000)
   })
 
   it("says so when Google can't be reached", async () => {
